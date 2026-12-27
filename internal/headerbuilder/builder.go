@@ -172,11 +172,11 @@ func (b *Builder) WithTargetPath(path string) *Builder {
 
 // WithSentinelTokens 设置 sentinel 相关的 token header。
 type SentinelTokens struct {
-	TurnStileToken              string
+	TurnStileToken               string
 	ChatRequirementsPrepareToken string
-	ProofOfWorkToken            string
-	TurnstileToken              string
-	SOToken                     string
+	ProofOfWorkToken             string
+	TurnstileToken               string
+	SOToken                      string
 }
 
 // WithSentinelTokens 设置 sentinel token header。
@@ -225,7 +225,8 @@ func (b *Builder) WithTurnHeaders() *Builder {
 	b.header.Set("Oai-Genui-Client-Actions",
 		"open_entity_detail,run_plugin_tool,run_action_plugin,launch_ecosystem_widget,"+
 			"open_chatgpt_plan_review,open_chatgpt_plan_review_direct,"+
-			"open_chatgpt_plan_review_preferred_pro_tier,use_music_player")
+			"open_chatgpt_plan_review_preferred_pro_tier,use_music_player,"+
+			"use_music_player_uri,use_music_player_collection")
 	b.header.Set("X-Oai-Mcp-Form-Version", "2")
 	b.header.Set("X-Openai-Beacon-Dot-Drafts", "1")
 	b.header.Set("X-Openai-Beacon-Dot-Handoff", "2")

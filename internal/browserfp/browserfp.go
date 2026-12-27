@@ -140,7 +140,7 @@ var ScriptURLs = []string{
 const DefaultBuildID = "8867e76bce9f7edcfe86ee9183f5fa1a87a64b8c"
 
 // AppVersion 前端 package 版本号 (遥测 version / user_agent_app_version)。
-const AppVersion = "26.1217.91730"
+const AppVersion = "26.1226.91201"
 
 // WebDeployment / DeploymentTrack / WebFrontend 是遥测上下文字段。
 const (

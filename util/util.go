@@ -4,9 +4,8 @@ import (
 	"log/slog"
 	"math/rand"
 	"sync"
-	"time"
 
-	"github.com/pkoukk/tiktoken-go"
+	"github.com/tiktoken-go/tokenizer"
 )
 
 // RandomLanguage 返回一个随机但偏好英文的 navigator.language(全英文环境,避免风控)。
@@ -26,50 +25,32 @@ func RandomHexadecimalString() string {
 	return string(b)
 }
 
-const (
-	tokenizerModel      = "gpt-3.5-turbo"
-	tokenizerRetryAfter = time.Minute
-)
-
-// tokenizer 缓存编码器。tiktoken.EncodingForModel 每次调用都会重建反向词表并
-// 重新编译正则(约 40ms / 7MB)，而编码器本身可以并发复用。
-var tokenizer struct {
-	sync.Mutex
-	encoder  *tiktoken.Tiktoken
-	failedAt time.Time
-}
-
-func loadTokenizer() *tiktoken.Tiktoken {
-	tokenizer.Lock()
-	defer tokenizer.Unlock()
-	if tokenizer.encoder != nil {
-		return tokenizer.encoder
-	}
-	// 首次加载需要联网下载词表；失败后冷却一段时间，避免每个请求都卡在下载上。
-	if !tokenizer.failedAt.IsZero() && time.Since(tokenizer.failedAt) < tokenizerRetryAfter {
-		return nil
-	}
-	encoder, err := tiktoken.EncodingForModel(tokenizerModel)
+// cl100k_base 与原先的 GPT-3.5 Turbo 计数规则一致。词表随程序编译，按进程初始化一次。
+var loadTokenizer = sync.OnceValue(func() tokenizer.Codec {
+	enc, err := tokenizer.Get(tokenizer.Cl100kBase)
 	if err != nil {
-		slog.Warn("tiktoken.EncodingForModel error", "error", err)
-		tokenizer.failedAt = time.Now()
+		slog.Error("initialize tokenizer", "error", err)
 		return nil
 	}
-	tokenizer.encoder = encoder
-	return encoder
-}
+	return enc
+})
 
-// WarmTokenizer 预加载编码器，供启动阶段在后台调用，避免首个请求承担加载耗时。
+// WarmTokenizer 在启动时预热内置词表。
 func WarmTokenizer() { loadTokenizer() }
 
-// CountToken 统计文本的 token 数；编码器不可用时返回 0。
+// CountToken 直接计数，省去构造完整 token 列表的开销。
 func CountToken(input string) int {
 	if input == "" {
 		return 0
 	}
-	encoder := loadTokenizer()
-	if encoder == nil {
+	enc := loadTokenizer()
+	if enc == nil {
 		return 0
 	}
-	return len(encoder.EncodeOrdinary(input))
+	count, err := enc.Count(input)
+	if err != nil {
+		slog.Warn("count tokens", "error", err)
+		return 0
+	}
+	return count
 }

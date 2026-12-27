@@ -1,11 +1,11 @@
 // Package telemetry 复刻 chatgpt.com (Codex WebView) 前端遥测。
 //
-// 覆盖 2026-12-18 HAR 里的四类上报:
+// 覆盖 2026-12 HAR 里的四类上报:
 //
-//	1. oai-client-session 请求头        → ClientSession.Header()
-//	2. POST /ces/v1/telemetry/intake    → IntakeEvent + IntakeURL
-//	3. POST /ces/statsc/flush           → Counter + StatscBody
-//	4. POST /awe/api/v2/rum             → RUMEvent + RUMURL
+//  1. oai-client-session 请求头        → ClientSession.Header()
+//  2. POST /ces/v1/telemetry/intake    → IntakeEvent + IntakeURL
+//  3. POST /ces/statsc/flush           → Counter + Histogram + EncodeStatsc
+//  4. POST /awe/api/v2/rum             → RUMEvent + RUMURL
 //
 // 所有字段名/取值都按抓包原样,时间戳单位毫秒。
 package telemetry
@@ -161,15 +161,23 @@ type Counter struct {
 	Value     int               `json:"value"`
 }
 
+// Histogram 保存同一指标的多个采样值，包括小数毫秒。
+type Histogram struct {
+	Namespace string            `json:"namespace"`
+	Metric    string            `json:"metric"`
+	Tags      map[string]string `json:"tags"`
+	Values    []float64         `json:"values"`
+}
+
 // StatscTags 返回抓包里出现的那一组公共 tag。
 func StatscTags(extra map[string]string) map[string]string {
 	tags := map[string]string{
-		"web_frontend":          browserfp.WebFrontend,
-		"codex_window_type":     "browser",
-		"codex_build_flavor":    "prod",
+		"web_frontend":           browserfp.WebFrontend,
+		"codex_window_type":      "browser",
+		"codex_build_flavor":     "prod",
 		"user_agent_app_version": browserfp.AppVersion,
-		"system_name":           "web",
-		"deployment_track":      browserfp.DeploymentTrack,
+		"system_name":            "web",
+		"deployment_track":       browserfp.DeploymentTrack,
 	}
 	for k, v := range extra {
 		tags[k] = v
@@ -177,35 +185,40 @@ func StatscTags(extra map[string]string) map[string]string {
 	return tags
 }
 
-// StatscBody 构造 /ces/statsc/flush 请求体。
-func StatscBody(counters []Counter) []byte {
-	payload := map[string]any{"counters": counters}
-	b, err := json.Marshal(payload)
-	if err != nil {
-		return []byte(`{"counters":[]}`)
+// EncodeStatsc 构造 /ces/statsc/flush 请求体。空批次也保留两个数组。
+func EncodeStatsc(counters []Counter, histograms []Histogram) ([]byte, error) {
+	if counters == nil {
+		counters = []Counter{}
 	}
-	return b
+	if histograms == nil {
+		histograms = []Histogram{}
+	}
+	return json.Marshal(struct {
+		Counters   []Counter   `json:"counters"`
+		Histograms []Histogram `json:"histograms"`
+		ClientType string      `json:"client_type"`
+	}{counters, histograms, "web"})
 }
 
 // ─── /awe/api/v2/rum ───────────────────────────────────────────────────────
 
 // RUMEvent 是 Datadog RUM 事件 (最小可用形态,字段对齐抓包)。
 type RUMEvent struct {
-	Type        string         `json:"type"`
-	DD          map[string]any `json:"_dd"`
-	Application map[string]any `json:"application"`
-	Date        int64          `json:"date"`
-	Source      string         `json:"source"`
-	View        map[string]any `json:"view"`
-	Session     map[string]any `json:"session"`
+	Type         string         `json:"type"`
+	DD           map[string]any `json:"_dd"`
+	Application  map[string]any `json:"application"`
+	Date         int64          `json:"date"`
+	Source       string         `json:"source"`
+	View         map[string]any `json:"view"`
+	Session      map[string]any `json:"session"`
 	Connectivity map[string]any `json:"connectivity"`
-	Tab         map[string]any `json:"tab"`
-	Context     map[string]any `json:"context"`
-	Usr         map[string]any `json:"usr,omitempty"`
-	Service     string         `json:"service"`
-	Version     string         `json:"version"`
-	DDTags      string         `json:"ddtags"`
-	Error       map[string]any `json:"error,omitempty"`
+	Tab          map[string]any `json:"tab"`
+	Context      map[string]any `json:"context"`
+	Usr          map[string]any `json:"usr,omitempty"`
+	Service      string         `json:"service"`
+	Version      string         `json:"version"`
+	DDTags       string         `json:"ddtags"`
+	Error        map[string]any `json:"error,omitempty"`
 }
 
 // NewRUMEvent 构造一条 RUM 事件。
@@ -247,17 +260,17 @@ func NewRUMEvent(eventType, sessionID, tabID, viewID, pageLoadID, anonymousID, u
 			"referrer":      "",
 			"id":            viewID,
 		},
-		Session: map[string]any{"id": sessionID, "type": "user"},
+		Session:      map[string]any{"id": sessionID, "type": "user"},
 		Connectivity: map[string]any{"status": "connected", "effective_type": "4g"},
 		Tab:          map[string]any{"id": tabID},
 		Context: map[string]any{
-			"deployment":      "public",
-			"web_deployment":  browserfp.WebDeployment,
-			"client_version":  browserfp.DefaultBuildID,
-			"track":           browserfp.DeploymentTrack,
-			"page_load_id":    pageLoadID,
-			"locale":          "zh-CN",
-			"user_agent":      userAgent,
+			"deployment":     "public",
+			"web_deployment": browserfp.WebDeployment,
+			"client_version": browserfp.DefaultBuildID,
+			"track":          browserfp.DeploymentTrack,
+			"page_load_id":   pageLoadID,
+			"locale":         "zh-CN",
+			"user_agent":     userAgent,
 		},
 		Usr:     map[string]any{"anonymous_id": anonymousID},
 		Service: browserfp.ServiceName,

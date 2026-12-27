@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 )
@@ -37,7 +38,7 @@ func TestIntakeEventFields(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.TrimSpace(line)), &raw); err != nil {
 		t.Fatalf("invalid json: %v", err)
 	}
-	if raw["version"] != "26.1217.91730" {
+	if raw["version"] != "26.1226.91201" {
 		t.Fatalf("version = %#v", raw["version"])
 	}
 	if raw["web_frontend"] != "codex_webview" || raw["codex_build_flavor"] != "prod" {
@@ -66,13 +67,16 @@ func TestIntakeAndRUMURLs(t *testing.T) {
 	}
 }
 
-func TestStatscBody(t *testing.T) {
-	body := StatscBody([]Counter{{
+func TestStatscCounterTags(t *testing.T) {
+	body, err := EncodeStatsc([]Counter{{
 		Namespace: "default",
 		Metric:    "conversation.milestone.finished",
 		Tags:      StatscTags(map[string]string{"model_slug": "auto"}),
 		Value:     1,
-	}})
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var raw struct {
 		Counters []map[string]any `json:"counters"`
 	}
@@ -83,7 +87,39 @@ func TestStatscBody(t *testing.T) {
 		t.Fatalf("counters = %#v", raw.Counters)
 	}
 	tags, _ := raw.Counters[0]["tags"].(map[string]any)
-	if tags["web_frontend"] != "codex_webview" || tags["model_slug"] != "auto" {
+	if tags["web_frontend"] != "codex_webview" || tags["model_slug"] != "auto" || tags["user_agent_app_version"] != "26.1226.91201" {
 		t.Fatalf("tags = %#v", tags)
+	}
+}
+
+func TestEncodeStatsc(t *testing.T) {
+	empty, err := EncodeStatsc(nil, nil)
+	if err != nil || string(empty) != `{"counters":[],"histograms":[],"client_type":"web"}` {
+		t.Fatalf("empty batch = %s, err = %v", empty, err)
+	}
+	h := Histogram{Namespace: "default", Metric: "latency", Tags: StatscTags(nil), Values: []float64{0, 1.25}}
+	b, err := EncodeStatsc([]Counter{{Metric: "requests", Value: 1}}, []Histogram{h})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var batch struct {
+		Counters   []Counter `json:"counters"`
+		Histograms []struct {
+			Values []float64 `json:"values"`
+		} `json:"histograms"`
+		ClientType string `json:"client_type"`
+	}
+	if err := json.Unmarshal(b, &batch); err != nil {
+		t.Fatal(err)
+	}
+	if batch.ClientType != "web" || len(batch.Counters) != 1 || len(batch.Histograms) != 1 {
+		t.Fatalf("batch = %s", b)
+	}
+	if v := batch.Histograms[0].Values; len(v) != 2 || v[0] != 0 || v[1] != 1.25 {
+		t.Fatalf("values = %v", v)
+	}
+	h.Values = []float64{math.NaN()}
+	if _, err := EncodeStatsc(nil, []Histogram{h}); err == nil {
+		t.Fatal("expected error for NaN sample")
 	}
 }

@@ -4,21 +4,29 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/pkoukk/tiktoken-go"
+	"github.com/tiktoken-go/tokenizer"
 )
 
 func TestCountTokenMatchesUncachedEncoder(t *testing.T) {
-	fresh, err := tiktoken.EncodingForModel(tokenizerModel)
+	fresh, err := tokenizer.ForModel(tokenizer.GPT35Turbo)
 	if err != nil {
-		t.Skipf("tokenizer vocabulary unavailable: %v", err)
+		t.Fatal(err)
 	}
-	texts := []string{"", "hello", "你好，世界", "<|endoftext|> literal", "code:\n\tfunc main() {}\n", "🙂 mixed 文本"}
+	cases := map[string]int{"": 0, "hello": 1, "hello world": 2, "<|endoftext|>": 7}
+	for _, s := range []string{"你好，世界", "<|endoftext|> literal", "code:\n\tfunc main() {}\n", "🙂 mixed 文本"} {
+		ids, _, err := fresh.Encode(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cases[s] = len(ids)
+	}
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			for _, text := range texts {
-				if got, want := CountToken(text), len(fresh.Encode(text, nil, nil)); got != want {
-					t.Errorf("CountToken(%q) = %d, want %d", text, got, want)
+			WarmTokenizer()
+			for s, want := range cases {
+				if got := CountToken(s); got != want {
+					t.Errorf("CountToken(%q) = %d, want %d", s, got, want)
 				}
 			}
 		})

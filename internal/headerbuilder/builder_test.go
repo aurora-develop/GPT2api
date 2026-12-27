@@ -106,9 +106,9 @@ func TestWithTurnTraceID(t *testing.T) {
 
 func TestWithSentinelTokens(t *testing.T) {
 	sentinelTokens := SentinelTokens{
-		TurnStileToken:  "turnstile-123",
+		TurnStileToken:   "turnstile-123",
 		ProofOfWorkToken: "proof-123",
-		TurnstileToken:  "turnstile-token-123",
+		TurnstileToken:   "turnstile-token-123",
 	}
 	h := New().WithSentinelTokens(sentinelTokens).Build()
 	if h["Openai-Sentinel-Chat-Requirements-Token"] != "turnstile-123" {
@@ -122,14 +122,18 @@ func TestWithSentinelTokens(t *testing.T) {
 	}
 }
 
+const wantTurnActions = "open_entity_detail,run_plugin_tool,run_action_plugin,launch_ecosystem_widget," +
+	"open_chatgpt_plan_review,open_chatgpt_plan_review_direct,open_chatgpt_plan_review_preferred_pro_tier," +
+	"use_music_player,use_music_player_uri,use_music_player_collection"
+
 func TestWithConversationHeaders_MainRequest(t *testing.T) {
 	h := New().WithConversationHeaders("/f/conversation").Build()
 	// 2026-12 抓包: 主请求 oai-echo-logs 为空串,但带 SSE 压缩声明与 genui 能力。
 	if h["X-Openai-Web-Sse-Compression"] != "gzip" {
 		t.Fatalf("expected gzip SSE compression, got %s", h["X-Openai-Web-Sse-Compression"])
 	}
-	if h["Oai-Genui-Client-Actions"] == "" {
-		t.Fatal("expected Oai-Genui-Client-Actions for main conversation request")
+	if got := h["Oai-Genui-Client-Actions"]; got != wantTurnActions {
+		t.Fatalf("conversation actions = %q", got)
 	}
 	if h["X-Oai-Mcp-Form-Version"] != "2" {
 		t.Fatalf("expected mcp form version 2, got %s", h["X-Oai-Mcp-Form-Version"])
@@ -141,8 +145,8 @@ func TestWithConversationHeaders_PrepareRequest(t *testing.T) {
 	if h["X-Openai-Web-Sse-Compression"] != "" {
 		t.Fatal("expected no SSE compression for prepare request")
 	}
-	if h["Oai-Genui-Client-Actions"] == "" {
-		t.Fatal("expected Oai-Genui-Client-Actions on prepare request")
+	if got := h["Oai-Genui-Client-Actions"]; got != wantTurnActions {
+		t.Fatalf("prepare actions = %q", got)
 	}
 }
 
