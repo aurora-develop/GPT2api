@@ -82,7 +82,7 @@ func (h *ChatHandler) executeToolCalling(c *gin.Context, request *officialtypes.
 		}
 		h.noteProgress(t, result)
 
-		calls := parseToolCalls(result.Text, request.Tools)
+		calls := parseToolCalls(result.Text, request.Tools, h.cfg.ToolCallRecoverFromText)
 		if h.cfg.DebugToolLog != "" {
 			appendToolDebugLog(h.cfg.DebugToolLog, attempt, result.Text, calls)
 		}
@@ -102,14 +102,15 @@ func (h *ChatHandler) executeToolCalling(c *gin.Context, request *officialtypes.
 	return out, nil
 }
 
-// parseToolCalls 解析 <tool_call>{...}</tool_call>，标准格式缺失时尝试从文本恢复。
-func parseToolCalls(text string, tools []officialtypes.Tool) []officialtypes.ToolCall {
+// parseToolCalls 解析 <tool_call>{...}</tool_call>，标准格式缺失时按配置尝试从文本恢复。
+func parseToolCalls(text string, tools []officialtypes.Tool, recoverEnabled bool) []officialtypes.ToolCall {
 	parser := toolcall.NewParser()
+	parser.SetStrictTagsOnly(!recoverEnabled)
 	_, calls := parser.Feed(text)
 	if len(calls) == 0 {
 		_, calls = parser.Flush()
 	}
-	if len(calls) == 0 {
+	if len(calls) == 0 && recoverEnabled {
 		calls = toolcall.RecoverFromText(text, tools)
 	}
 	for i := range calls {
