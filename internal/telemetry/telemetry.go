@@ -18,8 +18,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"aurora/internal/browserfp"
-	"aurora/util"
+	"github.com/aurora-develop/GPT2api/internal/browserfp"
+	"github.com/aurora-develop/GPT2api/util"
 )
 
 // DataDog 常量来自抓包 (application id / client token / sdk 版本)。

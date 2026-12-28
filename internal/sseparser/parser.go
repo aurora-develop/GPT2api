@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	chatgpt_types "aurora/typings/chatgpt"
-	official_types "aurora/typings/official"
+	chatgpt_types "github.com/aurora-develop/GPT2api/typings/chatgpt"
+	official_types "github.com/aurora-develop/GPT2api/typings/official"
 )
 
 // ── SSE 数据解析 ──

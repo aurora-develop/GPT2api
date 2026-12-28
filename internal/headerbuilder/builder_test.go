@@ -3,7 +3,7 @@ package headerbuilder
 import (
 	"testing"
 
-	"aurora/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
 )
 
 func TestNew(t *testing.T) {

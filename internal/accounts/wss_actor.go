@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"aurora/httpclient"
+	"github.com/aurora-develop/GPT2api/httpclient"
 
 	fhttp "github.com/bogdanfinn/fhttp"
 	"github.com/bogdanfinn/websocket"
@@ -179,7 +179,7 @@ func (a *WSSActor) connect() error {
 	header := fhttp.Header{}
 	header.Set("User-Agent", a.account.Fingerprint.UserAgent)
 	if header.Get("User-Agent") == "" {
-		header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36")
+		header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36")
 	}
 	header.Set("Origin", "https://chatgpt.com")
 
@@ -235,7 +235,7 @@ func (a *WSSActor) connect() error {
 // getWebsocketURL 调用 /celsius/ws/user 获取 WSS URL
 func (a *WSSActor) getWebsocketURL() (string, error) {
 	apiURL := a.buildWSSURL()
-	headers := httpclient.AuroraHeaders{
+	headers := httpclient.Headers{
 		"User-Agent": a.account.Fingerprint.UserAgent,
 		"Accept":     "*/*",
 		"Origin":     "https://chatgpt.com",

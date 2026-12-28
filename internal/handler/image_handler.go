@@ -9,14 +9,15 @@ import (
 	"strconv"
 	"strings"
 
-	"aurora/httpclient"
-	"aurora/httpclient/bogdanfinn"
-	"aurora/internal/accounts"
-	"aurora/internal/apierrors"
-	"aurora/internal/chatgpt"
-	"aurora/internal/config"
-	"aurora/internal/httpstream"
-	officialtypes "aurora/typings/official"
+	"github.com/aurora-develop/GPT2api/httpclient"
+	"github.com/aurora-develop/GPT2api/httpclient/bogdanfinn"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/apierrors"
+	"github.com/aurora-develop/GPT2api/internal/chatgpt"
+	"github.com/aurora-develop/GPT2api/internal/config"
+	"github.com/aurora-develop/GPT2api/internal/httpstream"
+	officialtypes "github.com/aurora-develop/GPT2api/typings/official"
+	"github.com/aurora-develop/GPT2api/util"
 
 	"github.com/gin-gonic/gin"
 )
@@ -32,10 +33,21 @@ func NewImageHandler(pool *accounts.Pool, cfg *config.Config) *ImageHandler {
 
 // ─── /v1/images/generations ──────────────────────────────────────
 
+func validImageModel(c *gin.Context, model string) bool {
+	if officialtypes.IsRetiredImageModel(model) {
+		invalidParam(c, "model", "This image model has been retired. Use auto.", "model_not_found")
+		return false
+	}
+	return true
+}
+
 func (h *ImageHandler) Generations(c *gin.Context) {
 	var request officialtypes.ImageGenerationRequest
 	if err := c.BindJSON(&request); err != nil {
 		apierrors.InvalidRequest(c, "Request must be proper JSON", err.Error())
+		return
+	}
+	if !validImageModel(c, request.Model) {
 		return
 	}
 	if request.Prompt == "" {
@@ -58,7 +70,7 @@ func (h *ImageHandler) Generations(c *gin.Context) {
 	if job.stream {
 		httpstream.WriteImageStreamHeader(c)
 	}
-	job.run(nil)
+	job.run(nil, nil)
 }
 
 // ─── 图片生成任务 ─────────────────────────────────────────────────
@@ -68,7 +80,7 @@ const maxImagesPerRequest = 10
 // imageJob 执行一次图片请求（生成 / 编辑 / 变体共用），并负责流式与非流式两种输出。
 type imageJob struct {
 	c              *gin.Context
-	client         httpclient.AuroraHttpClient
+	client         httpclient.Client
 	account        *accounts.Account
 	turnStile      *chatgpt.TurnStile
 	prompt         string
@@ -78,7 +90,8 @@ type imageJob struct {
 	stream         bool
 }
 
-func newImageJob(c *gin.Context, client httpclient.AuroraHttpClient, account *accounts.Account, turnStile *chatgpt.TurnStile, prompt, model, responseFormat string, n int) *imageJob {
+func newImageJob(c *gin.Context, client httpclient.Client, account *accounts.Account, turnStile *chatgpt.TurnStile, prompt, model, responseFormat string, n int) *imageJob {
+	model = officialtypes.ImageModel(model)
 	if responseFormat == "" {
 		responseFormat = "b64_json"
 	}
@@ -139,15 +152,48 @@ func (j *imageJob) upload(sources []editImageInput) ([]chatgpt.ImageEditReferenc
 	return references, true
 }
 
+// uploadMask 上传图片编辑蒙版（对齐 2026-12-27 图片编辑请求.har: image_edit_mask / dalle_agent）。
+func (j *imageJob) uploadMask(mask *editImageInput) (*chatgpt.ImageEditReference, bool) {
+	if mask == nil || len(mask.Data) == 0 {
+		return nil, true
+	}
+	storeInLibrary := false
+	filename := mask.Filename
+	if filename == "" {
+		filename = "image-mask.png"
+	}
+	uploaded, status, err := chatgpt.UploadFileWithOptions(j.client, j.account, j.account.Proxy, filename, mask.ContentType, mask.Data, chatgpt.UploadOptions{
+		UseCase:        "dalle_agent",
+		EntrySurface:   "image_edit_mask",
+		StoreInLibrary: &storeInLibrary,
+	})
+	if err != nil {
+		param := "mask"
+		j.fail(imageFailure{
+			status: status, errType: "image_upload_error", param: &param,
+			message: "upload mask failed: " + err.Error(),
+		})
+		return nil, false
+	}
+	return &chatgpt.ImageEditReference{
+		FileID:   uploaded.FileID,
+		Width:    uploaded.Width,
+		Height:   uploaded.Height,
+		Size:     int(uploaded.Bytes),
+		MimeType: uploaded.MimeType,
+		Filename: uploaded.Filename,
+	}, true
+}
+
 // run 循环请求上游直到凑齐 n 张图片，并写出最终响应。references 为空时是纯文本生成。
-func (j *imageJob) run(references []chatgpt.ImageEditReference) {
+func (j *imageJob) run(references []chatgpt.ImageEditReference, mask *chatgpt.ImageEditReference) {
 	var data []officialtypes.ImageGenerationData
 	for i := 0; i < j.n && len(data) < j.n; i++ {
 		position := gin.H{"index": i, "total": j.n}
 		if j.stream {
 			httpstream.WriteImageStreamChunk(j.c, i, j.n, j.model)
 		}
-		results, upstreamText, err := j.generate(references)
+		results, upstreamText, err := j.generate(references, mask)
 		if err != nil {
 			j.fail(imageFailure{errType: "image_generation_error", message: err.Error(), stream: position})
 			return
@@ -176,15 +222,17 @@ func (j *imageJob) run(references []chatgpt.ImageEditReference) {
 		httpstream.WriteImageStreamCompleted(j.c, j.model, data)
 		httpstream.WriteImageStreamDone(j.c)
 	default:
-		j.c.JSON(http.StatusOK, officialtypes.NewImageGenerationResponse(data))
+		response := officialtypes.NewImageGenerationResponse(data)
+		response.Model = j.model
+		j.c.JSON(http.StatusOK, response)
 	}
 }
 
-func (j *imageJob) generate(references []chatgpt.ImageEditReference) ([]chatgpt.ImageGenerationResult, string, error) {
+func (j *imageJob) generate(references []chatgpt.ImageEditReference, mask *chatgpt.ImageEditReference) ([]chatgpt.ImageGenerationResult, string, error) {
 	if len(references) == 0 {
 		return chatgpt.GeneratePictureConversationImages(j.client, j.account, j.turnStile, j.prompt, j.model, j.account.Proxy)
 	}
-	return chatgpt.GeneratePictureConversationImagesWithReferences(j.client, j.account, j.turnStile, j.prompt, j.model, j.account.Proxy, references)
+	return chatgpt.GeneratePictureConversationImagesWithEdit(j.client, j.account, j.turnStile, j.prompt, j.model, j.account.Proxy, references, mask)
 }
 
 // convert 按 response_format 转换单张结果，b64_json 缺失时下载原图编码。
@@ -307,12 +355,12 @@ func imageEditDecodeDataURL(url string) (editImageInput, error) {
 	return imageEditReadJSONImage(raw, "image_url."+ext, contentType)
 }
 
-func imageEditDownloadHTTPURL(client httpclient.AuroraHttpClient, url string) (editImageInput, error) {
+func imageEditDownloadHTTPURL(client httpclient.Client, url string) (editImageInput, error) {
 	if client == nil {
 		client = bogdanfinn.NewStdClient()
 	}
-	headers := httpclient.AuroraHeaders{
-		"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+	headers := httpclient.Headers{
+		"User-Agent": util.FixedUserAgent,
 		"Accept":     "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
 	}
 	resp, err := client.Request(httpclient.GET, url, headers, nil, nil)
@@ -344,7 +392,7 @@ func imageEditDownloadHTTPURL(client httpclient.AuroraHttpClient, url string) (e
 	return imageEditReadJSONImage(data, filename, contentType)
 }
 
-func imageEditConvertURL(client httpclient.AuroraHttpClient, raw string) (editImageInput, bool, error) {
+func imageEditConvertURL(client httpclient.Client, raw string) (editImageInput, bool, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return editImageInput{}, false, nil
@@ -460,6 +508,7 @@ func (h *ImageHandler) runImageEditFlow(c *gin.Context, asVariation bool) {
 	contentType = strings.ToLower(strings.TrimSpace(contentType))
 
 	var imageSources []editImageInput
+	var maskSource *editImageInput
 	var prompt, model, responseFormat string
 	var n int
 	var stream bool
@@ -486,6 +535,8 @@ func (h *ImageHandler) runImageEditFlow(c *gin.Context, asVariation bool) {
 			Stream         bool                            `json:"stream"`
 			Images         []officialtypes.ImageEditSource `json:"images,omitempty"`
 			Image          *officialtypes.ImageEditSource  `json:"image,omitempty"`
+			Mask           *officialtypes.ImageEditSource  `json:"mask,omitempty"`
+			MaskURL        string                          `json:"mask_url,omitempty"`
 			ImageURL       interface{}                     `json:"image_url,omitempty"`
 			Input          interface{}                     `json:"input,omitempty"`
 			Content        interface{}                     `json:"content,omitempty"`
@@ -497,12 +548,15 @@ func (h *ImageHandler) runImageEditFlow(c *gin.Context, asVariation bool) {
 		}
 		prompt = strings.TrimSpace(body.Prompt)
 		model = body.Model
+		if !validImageModel(c, model) {
+			return
+		}
 		n = body.N
 		responseFormat = body.ResponseFormat
 		stream = body.Stream
 
 		// 仅当存在 http(s) 引用时才会用到，由 imageEditDownloadHTTPURL 按需创建
-		var client httpclient.AuroraHttpClient
+		var client httpclient.Client
 
 		for _, src := range body.Images {
 			item, _, err := imageEditConvertURL(client, src.ImageURL)
@@ -522,6 +576,25 @@ func (h *ImageHandler) runImageEditFlow(c *gin.Context, asVariation bool) {
 			}
 			if len(item.Data) > 0 {
 				imageSources = append(imageSources, item)
+			}
+		}
+		if body.Mask != nil && body.Mask.ImageURL != "" {
+			item, _, err := imageEditConvertURL(client, body.Mask.ImageURL)
+			if err != nil {
+				invalidParam(c, "mask", "invalid mask reference: "+err.Error(), "invalid_image")
+				return
+			}
+			if len(item.Data) > 0 {
+				maskSource = &item
+			}
+		} else if body.MaskURL != "" {
+			item, _, err := imageEditConvertURL(client, body.MaskURL)
+			if err != nil {
+				invalidParam(c, "mask_url", "invalid mask reference: "+err.Error(), "invalid_image")
+				return
+			}
+			if len(item.Data) > 0 {
+				maskSource = &item
 			}
 		}
 		if body.ImageURL != nil {
@@ -580,6 +653,9 @@ func (h *ImageHandler) runImageEditFlow(c *gin.Context, asVariation bool) {
 			strings.TrimSpace(c.PostForm("response_format")),
 			c.PostForm("stream"),
 		)
+		if !validImageModel(c, model) {
+			return
+		}
 		rawSources := make([]interface{}, 0, 4)
 		for _, key := range []string{"image", "image[]", "images", "images[]"} {
 			if vs, ok := form.File[key]; ok {
@@ -597,6 +673,16 @@ func (h *ImageHandler) runImageEditFlow(c *gin.Context, asVariation bool) {
 			}
 		}
 		imageSources = append(imageSources, normalizeImageEditImages(rawSources)...)
+		if maskFiles, ok := form.File["mask"]; ok && len(maskFiles) > 0 {
+			if normalized := normalizeImageEditImages([]interface{}{maskFiles[0]}); len(normalized) > 0 {
+				m := normalized[0]
+				maskSource = &m
+			}
+		} else if maskURLs, ok := form.Value["mask_url"]; ok && len(maskURLs) > 0 {
+			if item, _, err := imageEditConvertURL(nil, maskURLs[0]); err == nil && len(item.Data) > 0 {
+				maskSource = &item
+			}
+		}
 	}
 
 	if asVariation {
@@ -642,5 +728,9 @@ func (h *ImageHandler) runImageEditFlow(c *gin.Context, asVariation bool) {
 	if !ok {
 		return
 	}
-	job.run(references)
+	maskRef, ok := job.uploadMask(maskSource)
+	if !ok {
+		return
+	}
+	job.run(references, maskRef)
 }

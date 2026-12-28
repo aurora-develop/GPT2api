@@ -1,6 +1,6 @@
-# AURORA
+# GPT2api
 
-Aurora converts the ChatGPT Web backend into an OpenAI-style API, supporting chat, Responses, file-based Q&A, image generation, image variations, speech-to-text, text-to-speech, model listings, and obtaining a valid ChatGPT `access_token` via `refresh_token` / `session_token`.
+GPT2api converts the ChatGPT Web backend into an OpenAI-style API, supporting chat, Responses, file-based Q&A, image generation, image variations, speech-to-text, text-to-speech, model listings, and obtaining a valid ChatGPT `access_token` via `refresh_token` / `session_token`.
 
 ## API Documentation
 
@@ -9,10 +9,10 @@ For full endpoints, authentication, token exchange, and curl examples, see: [API
 ## Features
 
 - OpenAI-style `/v1/chat/completions` with streaming and non-streaming support, including parameters such as `temperature`/`top_p`/`max_tokens`/`stop`/`reasoning_effort`/`response_format`/`stream_options.include_usage`.
-- Tool Calling emulation — ChatGPT Web does not natively support function calling. Aurora emulates it via a `<tool_call>` text protocol, supporting `tools`/`tool_choice` fields, automatically injecting the calling convention into the system prompt and parsing `<tool_call>` blocks in model output into standard OpenAI-format `tool_calls`.
+- Tool Calling emulation — ChatGPT Web does not natively support function calling. GPT2api emulates it via a `<tool_call>` text protocol, supporting `tools`/`tool_choice` fields, automatically injecting the calling convention into the system prompt and parsing `<tool_call>` blocks in model output into standard OpenAI-format `tool_calls`.
 - OpenAI-style `/v1/responses` with string input, message arrays, `instructions`, streaming events, `previous_response_id` continuation, and Responses-format tool calling, plus parameters such as `reasoning.effort`/`text.query.format`/`temperature`.
 - `/v1/files` for file uploads; after uploading, you can include `file_id` in chat or Responses requests for file-based Q&A.
-- `/v1/images/generations` for image generation; the model list includes `gpt-image-2`, supports SSE streaming, and can return either URLs or `b64_json`.
+- `/v1/images/generations` accepts `gpt-image-2.6` (default), `gpt-image-2.6-sunburst` and `gpt-image-2.6-flare`. All three are gateway aliases for ChatGPT Web's `auto` routing. Web selects the actual model. Supports SSE events and URL or `b64_json` output.
 - `/v1/images/edits` for image editing and `/v1/images/variations` for image-to-image generation (variations).
 - `/v1/audio/speech` for text-to-speech (TTS), compatible with common OpenAI voices and output formats.
 - `/v1/audio/transcriptions` for speech-to-text, supporting mp3/wav/m4a/ogg/flac/webm formats.
@@ -33,21 +33,21 @@ For full endpoints, authentication, token exchange, and curl examples, see: [API
 ### Build from source
 
 ```bash
-git clone https://github.com/aurora-develop/aurora
-cd aurora
-go build -o aurora
-chmod +x ./aurora
-./aurora
+git clone https://github.com/aurora-develop/GPT2api
+cd GPT2api
+go build -o GPT2api
+chmod +x ./GPT2api
+./GPT2api
 ```
 
 ### Docker
 
 ```bash
 docker run -d \
-  --name aurora \
+  --name gpt2api \
   -p 8080:8080 \
   -v $(pwd)/access_tokens.txt:/access_tokens.txt:ro \
-  ghcr.io/aurora-develop/aurora:latest
+  ghcr.io/aurora-develop/gpt2api:latest
 ```
 
 > Prepare `access_tokens.txt` in the current directory (one access_token per line) and mount it into the container via `-v`. The same applies to other files: `-v $(pwd)/free_tokens.txt:/free_tokens.txt:ro`, `-v $(pwd)/proxies.txt:/proxies.txt:ro`.
@@ -55,8 +55,8 @@ docker run -d \
 ### Docker Compose
 
 ```bash
-mkdir aurora
-cd aurora
+mkdir GPT2api
+cd GPT2api
 # 1. Prepare access_tokens.txt (one token per line)
 # 2. Place the docker-compose.yml from the repository into the current directory
 # 3. docker-compose.yml already includes a ./access_tokens.txt mount; uncomment free_tokens.txt or proxies.txt as needed

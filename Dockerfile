@@ -10,8 +10,8 @@
 #   5. COPY --link 让运行镜像层可以并行/复用。
 #
 # 用法:
-#   docker buildx build --platform linux/amd64,linux/arm64 -t aurora .
-#   DOCKER_BUILDKIT=1 docker build -t aurora .
+#   docker buildx build --platform linux/amd64,linux/arm64 -t gpt2api .
+#   DOCKER_BUILDKIT=1 docker build -t gpt2api .
 ARG GO_VERSION=1.27.5
 
 # ---- 阶段 1: 编译(原生架构上交叉编译)----
@@ -33,20 +33,20 @@ RUN --mount=type=cache,id=gomod,target=/go/pkg/mod,sharing=locked \
 # 2) 再拷贝源码(改动频繁,单独成层)
 COPY . .
 
-# buildx 多架构构建时注入 TARGETOS / TARGETARCH
-ARG TARGETOS TARGETARCH
+# buildx 多架构构建时注入 TARGETOS / TARGETARCH / TARGETVARIANT
+ARG TARGETOS TARGETARCH TARGETVARIANT
 
 # 3) 交叉编译:静态二进制 + 复用编译缓存
 RUN --mount=type=cache,id=gomod,target=/go/pkg/mod,sharing=locked \
     --mount=type=cache,id=gobuild,target=/root/.cache/go-build,sharing=locked \
-    GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
+    GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} GOARM=${TARGETVARIANT#v} \
     go build -trimpath -buildvcs=false \
-      -ldflags='-s -w -buildid=' -o /out/aurora .
+      -ldflags='-s -w -buildid=' -o /out/GPT2api .
 
 # ---- 阶段 2: 运行镜像(distroless,~2MB,无 shell)----
 FROM gcr.io/distroless/static-debian12:nonroot
-COPY --link --from=build /out/aurora /aurora
+COPY --link --from=build /out/GPT2api /GPT2api
 EXPOSE 8080
 # hadolint ignore=DL3066
 USER nonroot:nonroot
-ENTRYPOINT ["/aurora"]
+ENTRYPOINT ["/GPT2api"]

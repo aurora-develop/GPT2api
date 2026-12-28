@@ -6,19 +6,19 @@ import (
 	"github.com/bogdanfinn/websocket"
 	"github.com/gin-gonic/gin"
 
-	"aurora/httpclient"
-	"aurora/internal/accounts"
-	chatgpt_types "aurora/typings/chatgpt"
+	"github.com/aurora-develop/GPT2api/httpclient"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
+	chatgpt_types "github.com/aurora-develop/GPT2api/typings/chatgpt"
 )
 
 // Handler 处理对话响应（简化版）。
-func Handler(c *gin.Context, response *http.Response, client httpclient.AuroraHttpClient, account *accounts.Account, uuid string, translated_request chatgpt_types.ChatGPTRequest, stream bool, model string) (string, *ContinueInfo) {
+func Handler(c *gin.Context, response *http.Response, client httpclient.Client, account *accounts.Account, uuid string, translated_request chatgpt_types.ChatGPTRequest, stream bool, model string) (string, *ContinueInfo) {
 	result := HandlerDetailed(c, response, client, account, uuid, translated_request, stream, model)
 	return result.Text, result.Continue
 }
 
 // HandlerDetailed 处理对话响应（详细版）。
-func HandlerDetailed(c *gin.Context, response *http.Response, client httpclient.AuroraHttpClient, account *accounts.Account, uuid string, translated_request chatgpt_types.ChatGPTRequest, stream bool, model string) HandlerResult {
+func HandlerDetailed(c *gin.Context, response *http.Response, client httpclient.Client, account *accounts.Account, uuid string, translated_request chatgpt_types.ChatGPTRequest, stream bool, model string) HandlerResult {
 	return HandlerDetailedWithOptions(c, response, client, account, uuid, translated_request, stream, model, HandlerDetailedOptions{})
 }
 
@@ -37,7 +37,7 @@ type HandlerDetailedOptions struct {
 }
 
 // HandlerDetailedWithOptions 读取一轮上游响应流，按需写出 chat.completion.chunk，并返回汇总结果。
-func HandlerDetailedWithOptions(c *gin.Context, response *http.Response, client httpclient.AuroraHttpClient, account *accounts.Account, uuid string, translated_request chatgpt_types.ChatGPTRequest, stream bool, model string, options HandlerDetailedOptions) HandlerResult {
+func HandlerDetailedWithOptions(c *gin.Context, response *http.Response, client httpclient.Client, account *accounts.Account, uuid string, translated_request chatgpt_types.ChatGPTRequest, stream bool, model string, options HandlerDetailedOptions) HandlerResult {
 	if model == "" {
 		model = translated_request.Model
 	}

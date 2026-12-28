@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"aurora/internal/httpstream"
+	"github.com/aurora-develop/GPT2api/internal/httpstream"
 
 	"github.com/gin-gonic/gin"
 )

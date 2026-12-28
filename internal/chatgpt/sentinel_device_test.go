@@ -1,7 +1,7 @@
 package chatgpt
 
 import (
-	"aurora/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
 	"testing"
 )
 

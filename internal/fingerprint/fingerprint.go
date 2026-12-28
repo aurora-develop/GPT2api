@@ -14,7 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"aurora/internal/browserfp"
+	"github.com/aurora-develop/GPT2api/internal/browserfp"
 )
 
 // Options 浏览器指纹模拟选项。所有字段由调用方从 browserfp 传入。

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"aurora/typings/official"
+	"github.com/aurora-develop/GPT2api/typings/official"
 )
 
 func TestParserBasicSingleCall(t *testing.T) {

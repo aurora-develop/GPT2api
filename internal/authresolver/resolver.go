@@ -14,7 +14,7 @@
 package authresolver
 
 import (
-	"aurora/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
 	"errors"
 	"os"
 	"strings"

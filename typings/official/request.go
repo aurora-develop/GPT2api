@@ -682,6 +682,32 @@ type TTSAPIRequest struct {
 	Format string `json:"response_format"`
 }
 
+const (
+	DefaultImageModel  = "gpt-image-2.6"
+	SunburstImageModel = DefaultImageModel + "-sunburst"
+	FlareImageModel    = DefaultImageModel + "-flare"
+)
+
+// ImageModel resolves the public gateway model name.
+func ImageModel(model string) string {
+	model = strings.TrimSpace(model)
+	if model == SunburstImageModel || model == FlareImageModel {
+		return model
+	}
+	if model == "" || model == "auto" || strings.HasPrefix(model, "gpt-image") {
+		return DefaultImageModel
+	}
+	return model
+}
+
+// ChatGPTImageModel is the model value accepted by the ChatGPT Web endpoint.
+func ChatGPTImageModel(model string) string { return "auto" }
+
+func IsRetiredImageModel(model string) bool {
+	id := strings.ToLower(strings.TrimSpace(model))
+	return id == "dall-e" || strings.HasPrefix(id, "dall-e-")
+}
+
 type ImageGenerationRequest struct {
 	Prompt         string `json:"prompt"`
 	Model          string `json:"model"`
@@ -695,13 +721,9 @@ type ImageGenerationRequest struct {
 }
 
 func (r ImageGenerationRequest) ToAPIRequest() APIRequest {
-	model := r.Model
-	if model == "" || strings.HasPrefix(model, "dall-e") {
-		model = "gpt-image-2"
-	}
 	prompt := "Generate an image for this request. Return only the generated image, not a text description.\n\n" + r.Prompt
 	return APIRequest{
-		Model:    model,
+		Model:    ImageModel(r.Model),
 		Messages: []APIMessage{NewTextMessage("user", prompt)},
 	}
 }

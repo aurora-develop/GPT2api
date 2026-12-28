@@ -5,15 +5,15 @@ import (
 	"net/http"
 	"strings"
 
-	"aurora/httpclient"
-	"aurora/httpclient/bogdanfinn"
-	"aurora/internal/accounts"
-	"aurora/internal/apierrors"
-	"aurora/internal/chatgpt"
-	"aurora/internal/config"
-	chatgpt_types "aurora/typings/chatgpt"
-	officialtypes "aurora/typings/official"
-	"aurora/util"
+	"github.com/aurora-develop/GPT2api/httpclient"
+	"github.com/aurora-develop/GPT2api/httpclient/bogdanfinn"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/apierrors"
+	"github.com/aurora-develop/GPT2api/internal/chatgpt"
+	"github.com/aurora-develop/GPT2api/internal/config"
+	chatgpt_types "github.com/aurora-develop/GPT2api/typings/chatgpt"
+	officialtypes "github.com/aurora-develop/GPT2api/typings/official"
+	"github.com/aurora-develop/GPT2api/util"
 
 	"github.com/bogdanfinn/websocket"
 	"github.com/gin-gonic/gin"
@@ -177,7 +177,7 @@ func requireAccount(c *gin.Context, pool *accounts.Pool, cfg *config.Config, fea
 
 // clientFor 返回账号绑定的 HTTP client（已带指纹、代理与连接池）。
 // 账号尚未初始化 client 时才临时创建。
-func clientFor(account *accounts.Account) httpclient.AuroraHttpClient {
+func clientFor(account *accounts.Account) httpclient.Client {
 	if account.Client != nil {
 		return account.Client
 	}
@@ -190,7 +190,7 @@ func clientFor(account *accounts.Account) httpclient.AuroraHttpClient {
 }
 
 // initSentinel 执行 sentinel 流程；401 时把账号标记为失效，失败时直接写出错误响应。
-func initSentinel(c *gin.Context, pool *accounts.Pool, client httpclient.AuroraHttpClient, account *accounts.Account) (*chatgpt.TurnStile, bool) {
+func initSentinel(c *gin.Context, pool *accounts.Pool, client httpclient.Client, account *accounts.Account) (*chatgpt.TurnStile, bool) {
 	turnStile, status, err := chatgpt.InitSentinel(client, account, account.Proxy, 0)
 	if err != nil {
 		if status == http.StatusUnauthorized {
@@ -212,7 +212,7 @@ func initSentinel(c *gin.Context, pool *accounts.Pool, client httpclient.AuroraH
 // sentinel → init → ws → prepare → POST
 //
 // pool 参数用于在 sentinel 401 时标记账号不可用
-func conversationClientOrder(client httpclient.AuroraHttpClient, account *accounts.Account, translatedRequest chatgpt_types.ChatGPTRequest, stream bool, state *chatgpt.ChatClientState, pool *accounts.Pool) (*http.Response, *websocket.Conn, *chatgpt.TurnStile, int, error) {
+func conversationClientOrder(client httpclient.Client, account *accounts.Account, translatedRequest chatgpt_types.ChatGPTRequest, stream bool, state *chatgpt.ChatClientState, pool *accounts.Pool) (*http.Response, *websocket.Conn, *chatgpt.TurnStile, int, error) {
 	proxyURL := account.Proxy
 	if state != nil {
 		state.ApplyToRequest(&translatedRequest)

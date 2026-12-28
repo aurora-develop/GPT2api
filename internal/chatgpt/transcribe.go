@@ -1,8 +1,8 @@
 package chatgpt
 
 import (
-	"aurora/httpclient"
-	"aurora/internal/accounts"
+	"github.com/aurora-develop/GPT2api/httpclient"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -29,7 +29,7 @@ type TranscribeResult struct {
 //   - language:   语言提示(ISO 代码,如 "zh","en",可传 "")
 //
 // 返回转写后的文本、HTTP 状态码和错误。
-func TranscribeAudio(client httpclient.AuroraHttpClient, account *accounts.Account, proxy string, audioData []byte, filename, mimeType, language string) (string, int, error) {
+func TranscribeAudio(client httpclient.Client, account *accounts.Account, proxy string, audioData []byte, filename, mimeType, language string) (string, int, error) {
 	if proxy != "" {
 		client.SetProxy(proxy)
 	}

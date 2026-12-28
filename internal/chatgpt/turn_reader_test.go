@@ -9,25 +9,25 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"aurora/httpclient"
+	"github.com/aurora-develop/GPT2api/httpclient"
 
 	"github.com/gin-gonic/gin"
 )
 
 // countingClient 对每个请求返回固定响应，可并发使用。
 type countingClient struct {
-	fakeAuroraClient
+	fakeHTTPClient
 	status int
 	body   string
 	calls  atomic.Int32
 }
 
-func (c *countingClient) Request(httpclient.HttpMethod, string, httpclient.AuroraHeaders, []*http.Cookie, io.Reader) (*http.Response, error) {
+func (c *countingClient) Request(httpclient.HttpMethod, string, httpclient.Headers, []*http.Cookie, io.Reader) (*http.Response, error) {
 	c.calls.Add(1)
 	return &http.Response{StatusCode: c.status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(c.body))}, nil
 }
 
-func readTurn(client httpclient.AuroraHttpClient, body string) HandlerResult {
+func readTurn(client httpclient.Client, body string) HandlerResult {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	response := &http.Response{Body: io.NopCloser(strings.NewReader(body))}
 	return HandlerDetailedWithOptions(c, response, client, nil, "req", chatGPTRequestForTest(), false, "m", HandlerDetailedOptions{})

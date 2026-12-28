@@ -1,8 +1,8 @@
-# AURORA
+# GPT2api
 
-[English README](https://github.com/aurora-develop/aurora/blob/main/README_EN.md)
+[English README](https://github.com/aurora-develop/GPT2api/blob/main/README_EN.md)
 
-Aurora 将 ChatGPT Web 后端能力转换为类 OpenAI API，支持聊天、Responses、文件问答、图片生成、图片变体、语音转文字、文字转语音、模型列表，以及通过 `refresh_token` / `session_token` 获取可用的 ChatGPT `access_token`。
+GPT2api 将 ChatGPT Web 后端能力转换为类 OpenAI API，支持聊天、Responses、文件问答、图片生成、图片变体、语音转文字、文字转语音、模型列表，以及通过 `refresh_token` / `session_token` 获取可用的 ChatGPT `access_token`。
 
 ## 接口文档
 
@@ -13,10 +13,10 @@ Aurora 将 ChatGPT Web 后端能力转换为类 OpenAI API，支持聊天、Resp
 ## 功能
 
 - OpenAI 风格的 `/v1/chat/completions`，支持流式和非流式返回，支持 `temperature`/`top_p`/`max_tokens`/`stop`/`reasoning_effort`/`response_format`/`stream_options.include_usage` 等参数。
-- 工具调用 (Tool Calling) 模拟 — ChatGPT Web 不原生支持 function calling，Aurora 通过 `<tool_call>` 文本协议模拟该能力，支持 `tools`/`tool_choice` 字段，自动注入 system prompt 并解析模型输出中的 `<tool_call>` 块为标准 OpenAI 格式的 `tool_calls`。
+- 工具调用 (Tool Calling) 模拟 — ChatGPT Web 不原生支持 function calling，GPT2api 通过 `<tool_call>` 文本协议模拟该能力，支持 `tools`/`tool_choice` 字段，自动注入 system prompt 并解析模型输出中的 `<tool_call>` 块为标准 OpenAI 格式的 `tool_calls`。
 - OpenAI 风格的 `/v1/responses`，支持字符串输入、消息数组、`instructions`、流式事件、`previous_response_id` 多轮续接和 Responses 格式 Tool Calling，以及 `reasoning.effort`/`text.query.format`/`temperature` 等参数。
 - `/v1/files` 文件上传，上传后可在聊天或 Responses 请求中携带 `file_id` 做文件问答。
-- `/v1/images/generations` 图片生成，模型列表包含 `gpt-image-2`，支持 SSE 流式返回，支持 URL 或 `b64_json`。
+- `/v1/images/generations` 图片生成，默认 `gpt-image-2.6`，另有 `gpt-image-2.6-sunburst` 和 `gpt-image-2.6-flare` 两个网关别名。三者均由网页端 `auto` 选择实际模型，支持 SSE、URL 或 `b64_json`。
 - `/v1/images/edits` 改图 + `/v1/images/variations` 图生图（变体）。
 - `/v1/audio/speech` 语音合成（TTS），兼容常见 OpenAI voice 和输出格式。
 - `/v1/audio/transcriptions` 语音转文字，支持 mp3/wav/m4a/ogg/flac/webm 格式。
@@ -37,21 +37,21 @@ Aurora 将 ChatGPT Web 后端能力转换为类 OpenAI API，支持聊天、Resp
 ### 编译部署
 
 ```bash
-git clone https://github.com/aurora-develop/aurora
-cd aurora
-go build -o aurora
-chmod +x ./aurora
-./aurora
+git clone https://github.com/aurora-develop/GPT2api
+cd GPT2api
+go build -o GPT2api
+chmod +x ./GPT2api
+./GPT2api
 ```
 
 ### Docker 部署
 
 ```bash
 docker run -d \
-  --name aurora \
+  --name gpt2api \
   -p 8080:8080 \
   -v $(pwd)/access_tokens.txt:/access_tokens.txt:ro \
-  ghcr.io/aurora-develop/aurora:latest
+  ghcr.io/aurora-develop/gpt2api:latest
 ```
 
 > 准备 `access_tokens.txt` 到当前目录（一行一个 access_token），通过 `-v` 挂载进容器。其他文件同理：`-v $(pwd)/free_tokens.txt:/free_tokens.txt:ro`、`-v $(pwd)/proxies.txt:/proxies.txt:ro`。
@@ -59,8 +59,8 @@ docker run -d \
 ### Docker Compose 部署
 
 ```bash
-mkdir aurora
-cd aurora
+mkdir GPT2api
+cd GPT2api
 # 1. 准备好 access_tokens.txt（每行一个 token）
 # 2. 将仓库中的 docker-compose.yml 放到当前目录
 # 3. docker-compose.yml 已包含 ./access_tokens.txt 的挂载，按需取消注释 free_tokens.txt 或 proxies.txt
@@ -73,19 +73,19 @@ Dockerfile 已按 BuildKit 优化：编译阶段跑在 `$BUILDPLATFORM` 上交�
 
 ```bash
 # 单架构（最快）
-DOCKER_BUILDKIT=1 docker build -t aurora:local .
+DOCKER_BUILDKIT=1 docker build -t gpt2api:local .
 
 # 多架构 + 本地缓存目录（第二次构建基本只重编改动的包）
-docker buildx create --use --name aurora-builder 2>/dev/null || docker buildx use aurora-builder
+docker buildx create --use --name gpt2api-builder 2>/dev/null || docker buildx use gpt2api-builder
 docker buildx build \
   --platform linux/amd64,linux/arm64 \
   --cache-from type=local,src=.buildx-cache \
   --cache-to   type=local,dest=.buildx-cache,mode=max \
-  -t aurora:local --load .
+  -t gpt2api:local --load .
 
 # CI 里想跨机器复用缓存就把 local 换成 registry：
-#   --cache-from type=registry,ref=ghcr.io/aurora-develop/aurora:buildcache
-#   --cache-to   type=registry,ref=ghcr.io/aurora-develop/aurora:buildcache,mode=max
+#   --cache-from type=registry,ref=ghcr.io/aurora-develop/gpt2api:buildcache
+#   --cache-to   type=registry,ref=ghcr.io/aurora-develop/gpt2api:buildcache,mode=max
 ```
 
 > `.buildx-cache/` 已加入 `.gitignore`；`**/testdata`、`*.b64`、`docs/` 已从构建上下文剔除，改文档不会废掉编译层缓存。
@@ -165,7 +165,7 @@ ENABLE_EXTERNAL_TOKEN=true
 
 <div align="center">
 
-<a href="https://trendshift.io/repositories/9094?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-9094" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/9094" alt="aurora-develop%2Faurora | Trendshift" width="250" height="55"/></a>
+<a href="https://trendshift.io/repositories/9094?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-9094" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/9094" alt="aurora-develop%2FGPT2api | Trendshift" width="250" height="55"/></a>
 
 </div>
 

@@ -14,13 +14,13 @@ import (
 	"github.com/bogdanfinn/websocket"
 	"github.com/gin-gonic/gin"
 
-	responseconverter "aurora/conversion/response/chatgpt"
-	"aurora/httpclient"
-	"aurora/internal/accounts"
-	"aurora/internal/sseparser"
-	"aurora/typings"
-	chatgpt_types "aurora/typings/chatgpt"
-	official_types "aurora/typings/official"
+	responseconverter "github.com/aurora-develop/GPT2api/conversion/response/chatgpt"
+	"github.com/aurora-develop/GPT2api/httpclient"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/sseparser"
+	"github.com/aurora-develop/GPT2api/typings"
+	chatgpt_types "github.com/aurora-develop/GPT2api/typings/chatgpt"
+	official_types "github.com/aurora-develop/GPT2api/typings/official"
 )
 
 var debugSSE = sync.OnceValue(func() bool { return os.Getenv("DEBUG_SSE") != "" })
@@ -32,7 +32,7 @@ var debugSSE = sync.OnceValue(func() bool { return os.Getenv("DEBUG_SSE") != "" 
 // 它只负责单轮；continue 续写与会话登记由上层编排。
 type turnReader struct {
 	c       *gin.Context
-	client  httpclient.AuroraHttpClient
+	client  httpclient.Client
 	account *accounts.Account
 	model   string
 	stream  bool // 调用方请求了流式
@@ -70,7 +70,7 @@ type turnReader struct {
 	attributions map[string]string // 本轮已查询过的引用来源，含失败结果
 }
 
-func newTurnReader(c *gin.Context, client httpclient.AuroraHttpClient, account *accounts.Account, model string, stream bool, options HandlerDetailedOptions) *turnReader {
+func newTurnReader(c *gin.Context, client httpclient.Client, account *accounts.Account, model string, stream bool, options HandlerDetailedOptions) *turnReader {
 	r := &turnReader{
 		c:        c,
 		client:   client,

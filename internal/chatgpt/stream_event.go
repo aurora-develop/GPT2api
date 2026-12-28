@@ -3,9 +3,9 @@ package chatgpt
 import (
 	"encoding/json"
 
-	"aurora/internal/sseparser"
-	chatgpt_types "aurora/typings/chatgpt"
-	official_types "aurora/typings/official"
+	"github.com/aurora-develop/GPT2api/internal/sseparser"
+	chatgpt_types "github.com/aurora-develop/GPT2api/typings/chatgpt"
+	official_types "github.com/aurora-develop/GPT2api/typings/official"
 )
 
 // conversationStreamEvent 是一个上游帧归一化后的结果：

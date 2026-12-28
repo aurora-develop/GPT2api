@@ -1,7 +1,7 @@
 package api
 
 import (
-	"aurora/internal/bootstrap"
+	"github.com/aurora-develop/GPT2api/internal/bootstrap"
 	"github.com/gin-gonic/gin"
 	"net/http"
 )

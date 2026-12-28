@@ -1,1 +1,1 @@
-web: aurora
+web: GPT2api

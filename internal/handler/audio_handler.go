@@ -5,11 +5,11 @@ import (
 	"io"
 	"strings"
 
-	chatgptrequestconverter "aurora/conversion/requests/chatgpt"
-	"aurora/internal/accounts"
-	"aurora/internal/chatgpt"
-	"aurora/internal/config"
-	officialtypes "aurora/typings/official"
+	chatgptrequestconverter "github.com/aurora-develop/GPT2api/conversion/requests/chatgpt"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/chatgpt"
+	"github.com/aurora-develop/GPT2api/internal/config"
+	officialtypes "github.com/aurora-develop/GPT2api/typings/official"
 
 	"github.com/gin-gonic/gin"
 )

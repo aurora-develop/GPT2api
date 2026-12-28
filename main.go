@@ -13,15 +13,15 @@ import (
 	"syscall"
 	"time"
 
-	"aurora/internal/bootstrap"
-	"aurora/internal/config"
+	"github.com/aurora-develop/GPT2api/internal/bootstrap"
+	"github.com/aurora-develop/GPT2api/internal/config"
 
 	"github.com/cloudflare/tableflip"
 )
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("Aurora server failed", "error", err)
+		slog.Error("GPT2api server failed", "error", err)
 		os.Exit(1)
 	}
 }
@@ -135,7 +135,7 @@ func serve(ctx context.Context, srv *http.Server, ln net.Listener, upg *tablefli
 			}
 		}()
 	}
-	slog.Info("Aurora listening", "address", ln.Addr(), "tls", useTLS, "pid", os.Getpid())
+	slog.Info("GPT2api listening", "address", ln.Addr(), "tls", useTLS, "pid", os.Getpid())
 	select {
 	case err := <-serveErr:
 		if errors.Is(err, http.ErrServerClosed) {

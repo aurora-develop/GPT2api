@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"aurora/httpclient"
-	"aurora/internal/accounts"
-	"aurora/internal/chatgpt"
-	"aurora/internal/config"
-	"aurora/middlewares"
+	"github.com/aurora-develop/GPT2api/httpclient"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/chatgpt"
+	"github.com/aurora-develop/GPT2api/internal/config"
+	"github.com/aurora-develop/GPT2api/middlewares"
 
 	"github.com/gin-gonic/gin"
 )
@@ -25,11 +25,11 @@ type modelsTestClient struct {
 	calls   int
 	method  httpclient.HttpMethod
 	url     string
-	headers httpclient.AuroraHeaders
+	headers httpclient.Headers
 	cookies []*http.Cookie
 }
 
-func (f *modelsTestClient) Request(method httpclient.HttpMethod, url string, headers httpclient.AuroraHeaders, cookies []*http.Cookie, body io.Reader) (*http.Response, error) {
+func (f *modelsTestClient) Request(method httpclient.HttpMethod, url string, headers httpclient.Headers, cookies []*http.Cookie, body io.Reader) (*http.Response, error) {
 	f.calls++
 	f.method, f.url, f.headers, f.cookies = method, url, headers, cookies
 	if f.err != nil {
@@ -80,7 +80,8 @@ func TestListModelsMapsUpstream(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Object != "list" || len(got.Data) != 2 || got.Data[0].ID != "new-model" || got.Data[1].ID != "thinking-model" {
+	if got.Object != "list" || len(got.Data) != 5 || got.Data[0].ID != "new-model" || got.Data[1].ID != "thinking-model" ||
+		got.Data[2].ID != "gpt-image-2.6" || got.Data[3].ID != "gpt-image-2.6-sunburst" || got.Data[4].ID != "gpt-image-2.6-flare" {
 		t.Fatalf("unexpected model list: %s", w.Body.String())
 	}
 	for _, model := range got.Data {
@@ -147,7 +148,7 @@ func TestListModelsEmptyAndPaidPool(t *testing.T) {
 	acct := modelTestAccount(accounts.TypePUID, client)
 	h := NewModelsHandler(accounts.NewPool([]*accounts.Account{acct}), &config.Config{})
 	w := requestModels(h, "", "")
-	if w.Code != 200 || w.Body.String() != `{"object":"list","data":[]}` {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"id":"gpt-image-2.6"`) || strings.Count(w.Body.String(), `"id":`) != 3 {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
 }

@@ -3,10 +3,10 @@ package handler
 import (
 	"net/http"
 
-	bogdanfinn "aurora/httpclient/bogdanfinn"
-	"aurora/internal/accounts"
-	"aurora/internal/chatgpt"
-	officialtypes "aurora/typings/official"
+	bogdanfinn "github.com/aurora-develop/GPT2api/httpclient/bogdanfinn"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/chatgpt"
+	officialtypes "github.com/aurora-develop/GPT2api/typings/official"
 
 	"github.com/gin-gonic/gin"
 )

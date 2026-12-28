@@ -5,11 +5,11 @@ import (
 	"net/http"
 	"strings"
 
-	"aurora/internal/accounts"
-	"aurora/internal/authresolver"
-	"aurora/internal/chatgpt"
-	"aurora/internal/config"
-	officialtypes "aurora/typings/official"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/authresolver"
+	"github.com/aurora-develop/GPT2api/internal/chatgpt"
+	"github.com/aurora-develop/GPT2api/internal/config"
+	officialtypes "github.com/aurora-develop/GPT2api/typings/official"
 
 	"github.com/gin-gonic/gin"
 )
@@ -51,11 +51,17 @@ func (h *ModelsHandler) ListModels(c *gin.Context) {
 		return
 	}
 
+	// Keep Web model order and add missing gateway aliases after a successful lookup.
+	models = append(models, chatgpt.Model{Slug: officialtypes.DefaultImageModel},
+		chatgpt.Model{Slug: officialtypes.SunburstImageModel}, chatgpt.Model{Slug: officialtypes.FlareImageModel})
 	result := officialtypes.ModelsResponse{Object: "list", Data: make([]officialtypes.Model, 0, len(models))}
 	seen := make(map[string]bool, len(models))
 	for _, model := range models {
 		id := strings.TrimSpace(model.Slug)
-		if id == "" || seen[id] {
+		if strings.HasPrefix(id, "gpt-image") {
+			id = officialtypes.ImageModel(id)
+		}
+		if id == "" || seen[id] || officialtypes.IsRetiredImageModel(id) {
 			continue
 		}
 		seen[id] = true

@@ -2,88 +2,99 @@ name: Build and Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
+    name: Build ${{ matrix.os }}/${{ matrix.arch }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - goos: linux
-            goarch: amd64
-          - goos: linux
-            goarch: arm64
-          - goos: windows
-            goarch: amd64
-          - goos: darwin
-            goarch: amd64
-          - goos: freebsd
-            goarch: amd64
+          - {os: linux, arch: amd64}
+          - {os: linux, arch: arm64}
+          - {os: linux, arch: arm, variant: v7}
+          - {os: linux, arch: s390x}
+          - {os: windows, arch: amd64}
+          - {os: darwin, arch: amd64}
+          - {os: darwin, arch: arm64}
+          - {os: freebsd, arch: amd64}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
-
-      - name: Resolve version from tag
-        id: version
-        shell: bash
-        run: |
-          tag="${GITHUB_REF_NAME}"
-          version="${tag#v}"
-          if [ -z "${version}" ] || [ "${version}" = "${tag}" ]; then
-            echo "Expected a tag in the form v<version>, got: ${tag}" >&2
-            exit 1
-          fi
-          echo "version=${version}" >> "${GITHUB_OUTPUT}"
-
-      - name: Build binary
-        env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: 0
-          RELEASE_NAME: ${{ steps.version.outputs.version }}
-        shell: bash
-        run: |
-          artifact="aurora-${RELEASE_NAME}-${GOOS}-${GOARCH}"
-          mkdir -p "${artifact}"
-          output="aurora"
-          if [ "${GOOS}" = "windows" ]; then
-            output="aurora.exe"
-          fi
-          go build -trimpath -ldflags="-s -w" -o "${artifact}/${output}" .
-          tar -czf "${artifact}.tar.gz" "${artifact}"
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+          cache: false
+      - name: Cache dependencies and target-specific object files
+        uses: actions/cache@v4
         with:
-          name: aurora-${{ steps.version.outputs.version }}-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: aurora-${{ steps.version.outputs.version }}-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.variant }}-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.variant }}-
+      - name: Cross-compile and archive
+        shell: bash
+        env:
+          CGO_ENABLED: '0'
+          GOOS: ${{ matrix.os }}
+          GOARCH: ${{ matrix.arch }}
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_SHA::12}"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            [[ "$version" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,126}$ ]] || exit 1
+          fi
+          if [[ "$GOARCH" == arm ]]; then export GOARM="${VARIANT#v}"; fi
+          artifact="GPT2api-${version}-${GOOS}-${GOARCH}${VARIANT}"
+          out=GPT2api
+          if [[ "$GOOS" == windows ]]; then out=GPT2api.exe; fi
+          mkdir -p "dist/$artifact"
+          go build -mod=readonly -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o "dist/$artifact/$out" .
+          tar -C dist -cf - "$artifact" | gzip -1 > "dist/$artifact.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.variant }}
+          path: dist/*.tar.gz
           if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
 
   release:
     needs: build
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - name: Download artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          path: dist
+          pattern: binary-*
           merge-multiple: true
-
-      - name: Create release
-        uses: softprops/action-gh-release@v2
+          path: dist
+      - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
           files: dist/*.tar.gz
+          fail_on_unmatched_files: true
+
+  docker:
+    needs: build
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build_docker.yml
+    secrets:
+      GHCR_PAT: ${{ secrets.GHCR_PAT }}

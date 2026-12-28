@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"aurora/internal/sseparser"
-	chatgpt_types "aurora/typings/chatgpt"
+	"github.com/aurora-develop/GPT2api/internal/sseparser"
+	chatgpt_types "github.com/aurora-develop/GPT2api/typings/chatgpt"
 )
 
 // 用真实抓包(2026-08 新版 SSE)验证解析器。

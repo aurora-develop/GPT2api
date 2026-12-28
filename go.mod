@@ -1,4 +1,4 @@
-module aurora
+module github.com/aurora-develop/GPT2api
 
 go 1.27
 

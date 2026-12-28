@@ -8,15 +8,18 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
 
-	"aurora/httpclient"
-	"aurora/internal/accounts"
-	chatgpt_types "aurora/typings/chatgpt"
+	"github.com/aurora-develop/GPT2api/httpclient"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/sseparser"
+	chatgpt_types "github.com/aurora-develop/GPT2api/typings/chatgpt"
+	officialtypes "github.com/aurora-develop/GPT2api/typings/official"
 )
 
 // ImageGenerationResult 表示一次图片生成的结果。
@@ -25,14 +28,15 @@ type ImageGenerationResult struct {
 	B64JSON string
 }
 
-// ImageEditReference 表示已上传到 ChatGPT 文件服务的一张源图。
+// ImageEditReference 表示已上传到 ChatGPT 文件服务的一张源图（或蒙版图）。
 type ImageEditReference struct {
-	FileID   string
-	Width    int
-	Height   int
-	Size     int
-	MimeType string
-	Filename string
+	FileID        string
+	Width         int
+	Height        int
+	Size          int
+	MimeType      string
+	Filename      string
+	OriginalGenID string
 }
 
 type fileInfo struct {
@@ -41,20 +45,26 @@ type fileInfo struct {
 	URL         string `json:"url"`
 }
 
-// GetImageSource 并发获取图片的 Markdown 链接。
-func GetImageSource(client httpclient.AuroraHttpClient, wg *sync.WaitGroup, url string, prompt string, account *accounts.Account, idx int, imgSource []string) {
-	defer wg.Done()
-	header := make(httpclient.AuroraHeaders)
+// imageDownloadHeaders 构造 /files/download 与图片下载请求头（对齐 2026-12-27 HAR）。
+func imageDownloadHeaders(account *accounts.Account, accept string) httpclient.Headers {
+	header := baseHeaderFromAccount(account)
+	delete(header, "Origin")
+	header.Set("Accept", accept)
 	if account != nil && account.PUID != "" {
 		header.Set("Cookie", "_puid="+account.PUID+";")
 	}
-	header.Set("User-Agent", defaultUserAgent())
-	header.Set("Accept", "*/*")
 	if account != nil && account.Token != "" {
 		header.Set("Authorization", "Bearer "+account.Token)
 	}
 	setTeamAccountHeader(header, account)
-	response, err := client.Request(http.MethodGet, url, header, nil, nil)
+	return header
+}
+
+// GetImageSource 并发获取图片的 Markdown 链接。
+func GetImageSource(client httpclient.Client, wg *sync.WaitGroup, reqURL string, prompt string, account *accounts.Account, idx int, imgSource []string) {
+	defer wg.Done()
+	header := imageDownloadHeaders(account, "*/*")
+	response, err := client.Request(http.MethodGet, reqURL, header, nil, nil)
 	if err != nil {
 		return
 	}
@@ -68,18 +78,9 @@ func GetImageSource(client httpclient.AuroraHttpClient, wg *sync.WaitGroup, url 
 }
 
 // GetImageDownloadURL 获取图片的下载 URL。
-func GetImageDownloadURL(client httpclient.AuroraHttpClient, url string, account *accounts.Account) (string, error) {
-	header := make(httpclient.AuroraHeaders)
-	if account != nil && account.PUID != "" {
-		header.Set("Cookie", "_puid="+account.PUID+";")
-	}
-	header.Set("User-Agent", defaultUserAgent())
-	header.Set("Accept", "*/*")
-	if account != nil && account.Token != "" {
-		header.Set("Authorization", "Bearer "+account.Token)
-	}
-	setTeamAccountHeader(header, account)
-	response, err := client.Request(http.MethodGet, url, header, nil, nil)
+func GetImageDownloadURL(client httpclient.Client, reqURL string, account *accounts.Account) (string, error) {
+	header := imageDownloadHeaders(account, "*/*")
+	response, err := client.Request(http.MethodGet, reqURL, header, nil, nil)
 	if err != nil {
 		return "", err
 	}
@@ -101,18 +102,9 @@ func GetImageDownloadURL(client httpclient.AuroraHttpClient, url string, account
 }
 
 // DownloadImageBytes 从 URL 下载图片的字节数据。
-func DownloadImageBytes(client httpclient.AuroraHttpClient, url string, account *accounts.Account) ([]byte, error) {
-	header := make(httpclient.AuroraHeaders)
-	if account != nil && account.PUID != "" {
-		header.Set("Cookie", "_puid="+account.PUID+";")
-	}
-	header.Set("User-Agent", defaultUserAgent())
-	header.Set("Accept", "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8")
-	if account != nil && account.Token != "" {
-		header.Set("Authorization", "Bearer "+account.Token)
-	}
-	setTeamAccountHeader(header, account)
-	response, err := client.Request(http.MethodGet, url, header, nil, nil)
+func DownloadImageBytes(client httpclient.Client, reqURL string, account *accounts.Account) ([]byte, error) {
+	header := imageDownloadHeaders(account, "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8")
+	response, err := client.Request(http.MethodGet, reqURL, header, nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -158,33 +150,67 @@ func fileDownloadBaseURL() string {
 	return strings.TrimRight(apiURL, "/") + "/"
 }
 
-func appendAssetPointerResult(client httpclient.AuroraHttpClient, account *accounts.Account, results *[]ImageGenerationResult, seen map[string]bool, assetPointer string) {
+func isChatGPTFileID(fileID string) bool {
+	return strings.HasPrefix(fileID, "file_") || strings.HasPrefix(fileID, "file-")
+}
+
+func assetPointerForFileID(fileID string) string {
+	if strings.HasPrefix(fileID, "file_") {
+		return "sediment://" + fileID
+	}
+	return "file-service://" + fileID
+}
+
+// buildFileDownloadURL 构造新版 /backend-api/files/download/{file_id} 查询链接（对齐 2026-12-27 HAR）。
+func buildFileDownloadURL(fileID, conversationID string) string {
+	q := url.Values{}
+	if conversationID != "" {
+		q.Set("conversation_id", conversationID)
+	}
+	q.Set("download_intent", "false")
+	q.Set("inline", "true")
+	q.Set("include_library_file_state", "true")
+	return fileDownloadBaseURL() + "download/" + url.PathEscape(fileID) + "?" + q.Encode()
+}
+
+func resolveFileDownloadURL(client httpclient.Client, account *accounts.Account, fileID, conversationID string) (string, error) {
+	if fileID == "" {
+		return "", fmt.Errorf("empty file id")
+	}
+	if downloadURL, err := GetImageDownloadURL(client, buildFileDownloadURL(fileID, conversationID), account); err == nil {
+		return downloadURL, nil
+	}
+	// 兼容旧版或反向代理路径 /files/{file_id}/download
+	return GetImageDownloadURL(client, fileDownloadBaseURL()+fileID+"/download", account)
+}
+
+func appendAssetPointerResult(client httpclient.Client, account *accounts.Account, conversationID string, results *[]ImageGenerationResult, seen map[string]bool, assetPointer string) {
 	if assetPointer == "" {
 		return
 	}
-	assetParts := strings.Split(assetPointer, "//")
-	if len(assetParts) != 2 || assetParts[1] == "" {
-		return
-	}
-	downloadURL, err := GetImageDownloadURL(client, fileDownloadBaseURL()+assetParts[1]+"/download", account)
-	if err != nil {
-		return
-	}
-	addImageResult(results, seen, ImageGenerationResult{URL: downloadURL})
-}
-
-func appendFileIDResult(client httpclient.AuroraHttpClient, account *accounts.Account, results *[]ImageGenerationResult, seen map[string]bool, fileID string) {
+	fileID := extractFileID(assetPointer)
 	if fileID == "" {
 		return
 	}
-	downloadURL, err := GetImageDownloadURL(client, fileDownloadBaseURL()+fileID+"/download", account)
+	downloadURL, err := resolveFileDownloadURL(client, account, fileID, conversationID)
 	if err != nil {
 		return
 	}
 	addImageResult(results, seen, ImageGenerationResult{URL: downloadURL})
 }
 
-func collectImageResultsFromValue(client httpclient.AuroraHttpClient, account *accounts.Account, value interface{}, results *[]ImageGenerationResult, seen map[string]bool) {
+func appendFileIDResult(client httpclient.Client, account *accounts.Account, conversationID string, results *[]ImageGenerationResult, seen map[string]bool, fileID string) {
+	if fileID == "" {
+		return
+	}
+	downloadURL, err := resolveFileDownloadURL(client, account, fileID, conversationID)
+	if err != nil {
+		return
+	}
+	addImageResult(results, seen, ImageGenerationResult{URL: downloadURL})
+}
+
+func collectImageResultsFromValue(client httpclient.Client, account *accounts.Account, conversationID string, value interface{}, results *[]ImageGenerationResult, seen map[string]bool) {
 	switch item := value.(type) {
 	case map[string]interface{}:
 		if result, ok := item["result"].(string); ok && result != "" {
@@ -194,12 +220,12 @@ func collectImageResultsFromValue(client httpclient.AuroraHttpClient, account *a
 		}
 		for _, key := range []string{"asset_pointer", "assetPointer"} {
 			if assetPointer, ok := item[key].(string); ok {
-				appendAssetPointerResult(client, account, results, seen, assetPointer)
+				appendAssetPointerResult(client, account, conversationID, results, seen, assetPointer)
 			}
 		}
 		for _, key := range []string{"file_id", "fileId", "id"} {
-			if fileID, ok := item[key].(string); ok && strings.HasPrefix(fileID, "file-") {
-				appendFileIDResult(client, account, results, seen, fileID)
+			if fileID, ok := item[key].(string); ok && isChatGPTFileID(fileID) {
+				appendFileIDResult(client, account, conversationID, results, seen, fileID)
 			}
 		}
 		for _, key := range []string{"download_url", "downloadUrl", "url"} {
@@ -208,11 +234,11 @@ func collectImageResultsFromValue(client httpclient.AuroraHttpClient, account *a
 			}
 		}
 		for _, nested := range item {
-			collectImageResultsFromValue(client, account, nested, results, seen)
+			collectImageResultsFromValue(client, account, conversationID, nested, results, seen)
 		}
 	case []interface{}:
 		for _, nested := range item {
-			collectImageResultsFromValue(client, account, nested, results, seen)
+			collectImageResultsFromValue(client, account, conversationID, nested, results, seen)
 		}
 	case string:
 		if b64, isDataImage := stripDataImagePrefix(item); isDataImage {
@@ -221,73 +247,76 @@ func collectImageResultsFromValue(client httpclient.AuroraHttpClient, account *a
 	}
 }
 
-// CollectImageResults 从 SSE 响应中收集图片生成结果。
-func CollectImageResults(response *http.Response, client httpclient.AuroraHttpClient, account *accounts.Account) ([]ImageGenerationResult, string, string, error) {
+// CollectImageResults 从 SSE 响应中收集图片生成结果（兼容 v1 delta-encoding 与完整 JSON 帧）。
+func CollectImageResults(response *http.Response, client httpclient.Client, account *accounts.Account) ([]ImageGenerationResult, string, string, error) {
 	reader := bufio.NewReader(response.Body)
-	var originalResponse chatgpt_types.ChatGPTResponse
 	var convID string
 	var results []ImageGenerationResult
 	seen := make(map[string]bool)
 	var textParts []string
+	var patchState sseparser.PatchState
 
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {
-			if err == io.EOF {
+			if err == io.EOF && line == "" {
 				break
 			}
-			return results, convID, strings.Join(textParts, ""), err
+			if err != io.EOF {
+				return results, convID, strings.Join(textParts, ""), err
+			}
 		}
-		if len(line) < 6 {
-			continue
+		for _, payload := range sseparser.DataPayloads(line) {
+			if strings.HasPrefix(payload, "[DONE]") {
+				return results, convID, strings.Join(textParts, ""), nil
+			}
+			var raw map[string]interface{}
+			if json.Unmarshal([]byte(payload), &raw) == nil {
+				if cid := firstConversationID(raw); cid != "" && convID == "" {
+					convID = cid
+				}
+				collectImageResultsFromValue(client, account, convID, raw, &results, seen)
+			}
+			if streamEvent, ok := parseConversationEvent(payload, &patchState, "auto"); ok {
+				if streamEvent.response.Error != nil {
+					return results, convID, strings.Join(textParts, ""), fmt.Errorf("image generation error: %v", streamEvent.response.Error)
+				}
+				if streamEvent.conversationID != "" && convID == "" {
+					convID = streamEvent.conversationID
+				}
+				originalResponse := streamEvent.response
+				if originalResponse.ConversationID != "" && convID == "" {
+					convID = originalResponse.ConversationID
+				}
+				if originalResponse.Message.Recipient != "all" {
+					continue
+				}
+				if originalResponse.Message.Content.ContentType == "text" && len(originalResponse.Message.Content.Parts) > 0 {
+					if text, ok := originalResponse.Message.Content.Parts[0].(string); ok && text != "" {
+						textParts = append(textParts, text)
+					}
+					continue
+				}
+				if originalResponse.Message.Content.ContentType == "multimodal_text" {
+					for _, part := range originalResponse.Message.Content.Parts {
+						jsonItem, _ := json.Marshal(part)
+						var dalleContent chatgpt_types.DalleContent
+						if err := json.Unmarshal(jsonItem, &dalleContent); err != nil || dalleContent.AssetPointer == "" {
+							continue
+						}
+						appendAssetPointerResult(client, account, convID, &results, seen, dalleContent.AssetPointer)
+					}
+				}
+			}
 		}
-		line = line[6:]
-		if strings.HasPrefix(line, "[DONE]") {
+		if err == io.EOF {
 			break
-		}
-		originalResponse.Message.ID = ""
-		var raw map[string]interface{}
-		if err := json.Unmarshal([]byte(line), &raw); err == nil {
-			collectImageResultsFromValue(client, account, raw, &results, seen)
-		}
-		if err := json.Unmarshal([]byte(line), &originalResponse); err != nil {
-			continue
-		}
-		if originalResponse.Error != nil {
-			return results, convID, strings.Join(textParts, ""), fmt.Errorf("image generation error: %v", originalResponse.Error)
-		}
-		if originalResponse.ConversationID != convID {
-			if convID == "" {
-				convID = originalResponse.ConversationID
-			} else {
-				continue
-			}
-		}
-		if originalResponse.Message.Recipient != "all" {
-			continue
-		}
-		if originalResponse.Message.Content.ContentType == "text" && len(originalResponse.Message.Content.Parts) > 0 {
-			if text, ok := originalResponse.Message.Content.Parts[0].(string); ok && text != "" {
-				textParts = append(textParts, text)
-			}
-			continue
-		}
-		if originalResponse.Message.Content.ContentType != "multimodal_text" {
-			continue
-		}
-		for _, part := range originalResponse.Message.Content.Parts {
-			jsonItem, _ := json.Marshal(part)
-			var dalleContent chatgpt_types.DalleContent
-			if err := json.Unmarshal(jsonItem, &dalleContent); err != nil || dalleContent.AssetPointer == "" {
-				continue
-			}
-			appendAssetPointerResult(client, account, &results, seen, dalleContent.AssetPointer)
 		}
 	}
 	return results, convID, strings.Join(textParts, ""), nil
 }
 
-func getConversation(client httpclient.AuroraHttpClient, account *accounts.Account, conversationID string) (map[string]interface{}, error) {
+func getConversation(client httpclient.Client, account *accounts.Account, conversationID string) (map[string]interface{}, error) {
 	if conversationID == "" {
 		return nil, fmt.Errorf("missing conversation id")
 	}
@@ -311,10 +340,10 @@ func getConversation(client httpclient.AuroraHttpClient, account *accounts.Accou
 	return result, nil
 }
 
-func collectImageResultsFromConversation(client httpclient.AuroraHttpClient, account *accounts.Account, conversation map[string]interface{}) []ImageGenerationResult {
+func collectImageResultsFromConversation(client httpclient.Client, account *accounts.Account, conversationID string, conversation map[string]interface{}) []ImageGenerationResult {
 	var results []ImageGenerationResult
 	seen := make(map[string]bool)
-	collectImageResultsFromValue(client, account, conversation, &results, seen)
+	collectImageResultsFromValue(client, account, conversationID, conversation, &results, seen)
 	return results
 }
 
@@ -352,7 +381,7 @@ func findImageGenerationError(value interface{}) string {
 }
 
 // PollImageResults 轮询对话直到图片生成完成。
-func PollImageResults(client httpclient.AuroraHttpClient, account *accounts.Account, conversationID string, initial []ImageGenerationResult) ([]ImageGenerationResult, error) {
+func PollImageResults(client httpclient.Client, account *accounts.Account, conversationID string, initial []ImageGenerationResult) ([]ImageGenerationResult, error) {
 	if len(initial) > 0 || conversationID == "" {
 		return initial, nil
 	}
@@ -369,7 +398,7 @@ func PollImageResults(client httpclient.AuroraHttpClient, account *accounts.Acco
 		if message := findImageGenerationError(conversation); message != "" {
 			return nil, errors.New(message)
 		}
-		results := collectImageResultsFromConversation(client, account, conversation)
+		results := collectImageResultsFromConversation(client, account, conversationID, conversation)
 		if len(results) > 0 {
 			return results, nil
 		}
@@ -380,21 +409,11 @@ func PollImageResults(client httpclient.AuroraHttpClient, account *accounts.Acco
 	return nil, nil
 }
 
-func imageModelSlug(model string) string {
-	if model == "" || strings.HasPrefix(model, "dall-e") {
-		model = "gpt-image-2"
-	}
-	if model == "gpt-image-2" || strings.HasPrefix(model, "gpt-image") {
-		return "auto"
-	}
-	return model
-}
-
 func imageSystemHints() []string {
 	return []string{"picture_v2"}
 }
 
-func prepareImageConversation(client httpclient.AuroraHttpClient, account *accounts.Account, turnStile *TurnStile, prompt, model string, state *ChatClientState) (string, error) {
+func prepareImageConversation(client httpclient.Client, account *accounts.Account, turnStile *TurnStile, prompt, model string, state *ChatClientState) (string, error) {
 	parentMessageID := "client-created-root"
 	if state != nil && state.ParentMessageID != "" {
 		parentMessageID = state.ParentMessageID
@@ -403,7 +422,7 @@ func prepareImageConversation(client httpclient.AuroraHttpClient, account *accou
 		"action":                      "next",
 		"fork_from_shared_post":       false,
 		"parent_message_id":           parentMessageID,
-		"model":                       imageModelSlug(model),
+		"model":                       officialtypes.ChatGPTImageModel(model),
 		"client_prepare_state":        "success",
 		"client_prepare_dispatch":     "debounced",
 		"client_prepare_source":       "composer_editor_state",
@@ -450,75 +469,19 @@ func prepareImageConversation(client httpclient.AuroraHttpClient, account *accou
 	return result.ConduitToken, nil
 }
 
-// GeneratePictureConversationImages 通过图片对话 API 生成图片。
-func GeneratePictureConversationImages(client httpclient.AuroraHttpClient, account *accounts.Account, turnStile *TurnStile, prompt, model, proxy string) ([]ImageGenerationResult, string, error) {
-	if proxy != "" {
-		client.SetProxy(proxy)
-	}
-	state := NewChatClientState()
-	conduitToken, err := prepareImageConversation(client, account, turnStile, prompt, model, state)
-	if err != nil {
-		return nil, "", err
-	}
-	payload := map[string]interface{}{
-		"action": "next",
-		"messages": []map[string]interface{}{
-			{
-				"id":          uuid.NewString(),
-				"author":      map[string]string{"role": "user"},
-				"create_time": time.Now().Unix(),
-				"content":     map[string]interface{}{"content_type": "text", "parts": []string{prompt}},
-				"metadata": map[string]interface{}{
-					"developer_mode_connector_ids": []interface{}{},
-					"selected_github_repos":        []interface{}{},
-					"selected_all_github_repos":    false,
-					"system_hints":                 imageSystemHints(),
-					"serialization_metadata":       map[string]interface{}{"custom_symbol_offsets": []interface{}{}},
-				},
-			},
-		},
-		"parent_message_id":                    state.ParentMessageID,
-		"model":                                imageModelSlug(model),
-		"client_prepare_state":                 "sent",
-		"timezone_offset_min":                  conversationTimezoneOffset(),
-		"timezone":                             conversationTimezone(),
-		"conversation_mode":                    map[string]string{"kind": "primary_assistant"},
-		"enable_message_followups":             true,
-		"system_hints":                         imageSystemHints(),
-		"supports_buffering":                   true,
-		"supported_encodings":                  []string{"v1"},
-		"client_contextual_info":               state.ClientContextualInfo(),
-		"paragen_cot_summary_display_override": "allow",
-		"force_parallel_switch":                "auto",
-		"thinking_effort":                      "standard",
-	}
-	bodyJSON, err := json.Marshal(payload)
-	if err != nil {
-		return nil, "", err
-	}
-
-	response, err := client.Request(http.MethodPost, BaseURL+"/f/conversation", imageConversationHeadersWithState(account, turnStile, conduitToken, "text/event-stream", state), nil, bytes.NewReader(bodyJSON))
-	if err != nil {
-		return nil, "", err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(response.Body)
-		return nil, "", fmt.Errorf("image conversation failed: %s", string(body))
-	}
-	results, conversationID, upstreamText, err := CollectImageResults(response, client, account)
-	if err != nil {
-		return results, upstreamText, err
-	}
-	results, err = PollImageResults(client, account, conversationID, results)
-	if err != nil {
-		return results, upstreamText, err
-	}
-	return results, upstreamText, nil
+// GeneratePictureConversationImages 通过图片对话 API 生成图片（对齐 2026-12-27 HAR Wire 协议）。
+func GeneratePictureConversationImages(client httpclient.Client, account *accounts.Account, turnStile *TurnStile, prompt, model, proxy string) ([]ImageGenerationResult, string, error) {
+	return GeneratePictureConversationImagesWithEdit(client, account, turnStile, prompt, model, proxy, nil, nil)
 }
 
 // GeneratePictureConversationImagesWithReferences 携带源图引用生成图片（用于 edits/variations）。
-func GeneratePictureConversationImagesWithReferences(client httpclient.AuroraHttpClient, account *accounts.Account, turnStile *TurnStile, prompt, model, proxy string, references []ImageEditReference) ([]ImageGenerationResult, string, error) {
+func GeneratePictureConversationImagesWithReferences(client httpclient.Client, account *accounts.Account, turnStile *TurnStile, prompt, model, proxy string, references []ImageEditReference) ([]ImageGenerationResult, string, error) {
+	return GeneratePictureConversationImagesWithEdit(client, account, turnStile, prompt, model, proxy, references, nil)
+}
+
+// GeneratePictureConversationImagesWithEdit 携带源图与可选蒙版（inpainting）生成/编辑图片，
+// 对齐 2026-12-27 chatgpt.com.har 与 图片编辑请求.har。
+func GeneratePictureConversationImagesWithEdit(client httpclient.Client, account *accounts.Account, turnStile *TurnStile, prompt, model, proxy string, references []ImageEditReference, mask *ImageEditReference) ([]ImageGenerationResult, string, error) {
 	if proxy != "" {
 		client.SetProxy(proxy)
 	}
@@ -528,93 +491,81 @@ func GeneratePictureConversationImagesWithReferences(client httpclient.AuroraHtt
 		return nil, "", err
 	}
 
-	// 组装 message.parts:每个 reference -> image_asset_pointer,然后追加 prompt 文本
-	parts := make([]interface{}, 0, len(references)+1)
-	attachments := make([]map[string]interface{}, 0, len(references))
-	for _, ref := range references {
-		if ref.FileID == "" {
-			continue
-		}
-		part := map[string]interface{}{
-			"content_type":  "image_asset_pointer",
-			"asset_pointer": "file-service://" + ref.FileID,
-		}
-		if ref.Width > 0 {
-			part["width"] = ref.Width
-		}
-		if ref.Height > 0 {
-			part["height"] = ref.Height
-		}
-		if ref.Size > 0 {
-			part["size_bytes"] = ref.Size
-		}
-		parts = append(parts, part)
+	req := chatgpt_types.NewChatGPTRequest()
+	req.Model = officialtypes.ChatGPTImageModel(model)
+	req.ParentMessageID = state.ParentMessageID
+	req.ClientPrepareState = "success"
+	req.SystemHints = imageSystemHints()
+	req.ClientContextualInfo = state.ClientContextualInfo()
 
-		attachment := map[string]interface{}{
-			"id":       ref.FileID,
-			"size":     ref.Size,
-			"name":     ref.Filename,
-			"mime":     ref.MimeType,
-			"mimeType": ref.MimeType,
-			"source":   "library",
-		}
-		if ref.Width > 0 {
-			attachment["width"] = ref.Width
-		}
-		if ref.Height > 0 {
-			attachment["height"] = ref.Height
-		}
-		attachments = append(attachments, attachment)
-	}
-	if prompt != "" {
-		parts = append(parts, prompt)
-	}
-
-	var content map[string]interface{}
-	if len(parts) == 0 {
-		content = map[string]interface{}{"content_type": "text", "parts": []string{prompt}}
+	if len(references) == 0 {
+		req.AddMessage("user", prompt)
 	} else {
-		content = map[string]interface{}{"content_type": "multimodal_text", "parts": parts}
+		parts := make([]interface{}, 0, len(references)+1)
+		attachments := make([]map[string]interface{}, 0, len(references))
+		for _, ref := range references {
+			if ref.FileID == "" {
+				continue
+			}
+			part := map[string]interface{}{
+				"asset_pointer": assetPointerForFileID(ref.FileID),
+				"content_type":  "image_asset_pointer",
+			}
+			if ref.Width > 0 {
+				part["width"] = ref.Width
+			}
+			if ref.Height > 0 {
+				part["height"] = ref.Height
+			}
+			if ref.Size > 0 {
+				part["size_bytes"] = ref.Size
+			}
+			parts = append(parts, part)
+
+			attachment := map[string]interface{}{
+				"id":   ref.FileID,
+				"name": ref.Filename,
+				"size": ref.Size,
+			}
+			if ref.Width > 0 {
+				attachment["width"] = ref.Width
+			}
+			if ref.Height > 0 {
+				attachment["height"] = ref.Height
+			}
+			attachments = append(attachments, attachment)
+		}
+		if prompt != "" {
+			parts = append(parts, prompt)
+		}
+
+		metadata := map[string]interface{}{
+			"system_hints": req.SystemHints,
+		}
+		if len(attachments) > 0 {
+			metadata["attachments"] = attachments
+		}
+		if mask != nil && mask.FileID != "" && len(references) > 0 && references[0].FileID != "" {
+			req.SystemHints = []string{"reason", "picture_v2"}
+			metadata["system_hints"] = req.SystemHints
+			op := map[string]interface{}{
+				"type":             "inpainting",
+				"original_file_id": references[0].FileID,
+				"mask_file_id":     mask.FileID,
+			}
+			if references[0].OriginalGenID != "" {
+				op["original_gen_id"] = references[0].OriginalGenID
+			}
+			metadata["dalle"] = map[string]interface{}{
+				"from_client": map[string]interface{}{
+					"operation": op,
+				},
+			}
+		}
+		req.AddMultimodalMessage("user", parts, metadata)
 	}
 
-	metadata := map[string]interface{}{
-		"developer_mode_connector_ids": []interface{}{},
-		"selected_github_repos":        []interface{}{},
-		"selected_all_github_repos":    false,
-		"system_hints":                 imageSystemHints(),
-		"serialization_metadata":       map[string]interface{}{"custom_symbol_offsets": []interface{}{}},
-	}
-	if len(attachments) > 0 {
-		metadata["attachments"] = attachments
-	}
-
-	payload := map[string]interface{}{
-		"action": "next",
-		"messages": []map[string]interface{}{
-			{
-				"id":          uuid.NewString(),
-				"author":      map[string]string{"role": "user"},
-				"create_time": time.Now().Unix(),
-				"content":     content,
-				"metadata":    metadata,
-			},
-		},
-		"parent_message_id":                    state.ParentMessageID,
-		"model":                                imageModelSlug(model),
-		"client_prepare_state":                 "sent",
-		"timezone_offset_min":                  conversationTimezoneOffset(),
-		"timezone":                             conversationTimezone(),
-		"conversation_mode":                    map[string]string{"kind": "primary_assistant"},
-		"enable_message_followups":             true,
-		"system_hints":                         imageSystemHints(),
-		"supports_buffering":                   true,
-		"supported_encodings":                  []string{"v1"},
-		"client_contextual_info":               state.ClientContextualInfo(),
-		"paragen_cot_summary_display_override": "allow",
-		"force_parallel_switch":                "auto",
-		"thinking_effort":                      "standard",
-	}
-	bodyJSON, err := json.Marshal(payload)
+	bodyJSON, err := req.MarshalWire(oaiBrowserInstance)
 	if err != nil {
 		return nil, "", err
 	}

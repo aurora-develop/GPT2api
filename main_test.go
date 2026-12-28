@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"aurora/internal/config"
+	"github.com/aurora-develop/GPT2api/internal/config"
 )
 
 func TestServerConfig(t *testing.T) {

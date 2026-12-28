@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"aurora/internal/accounts"
-	"aurora/internal/chatgpt"
-	"aurora/internal/config"
-	chatgpt_types "aurora/typings/chatgpt"
-	officialtypes "aurora/typings/official"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/chatgpt"
+	"github.com/aurora-develop/GPT2api/internal/config"
+	chatgpt_types "github.com/aurora-develop/GPT2api/typings/chatgpt"
+	officialtypes "github.com/aurora-develop/GPT2api/typings/official"
 
 	"github.com/gin-gonic/gin"
 )

@@ -234,7 +234,7 @@ func (p *Pool) GetOrCreateTeamAccount(token, teamID, userAgent, proxyURL string)
 		}
 		// 如果请求没传 User-Agent,用默认
 		if fp.UserAgent == "" {
-			fp.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+			fp.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
 		}
 		acct := NewAccount(uuid.NewString(), TypeFree, token)
 		acct.ChatGPTAccountID = ExtractChatGPTAccountID(token)

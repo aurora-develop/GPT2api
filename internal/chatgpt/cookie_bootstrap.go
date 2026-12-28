@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"aurora/httpclient"
-	"aurora/internal/accounts"
+	"github.com/aurora-develop/GPT2api/httpclient"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
 )
 
 // CookieBootstrap 负责把 Cloudflare 在 chatgpt.com 下发的
@@ -27,7 +27,7 @@ import (
 // 同一个 client 的并发请求只会触发一次引导。
 type CookieBootstrap struct {
 	mu      sync.Mutex
-	clients map[httpclient.AuroraHttpClient]*clientBootstrap
+	clients map[httpclient.Client]*clientBootstrap
 }
 
 type clientBootstrap struct {
@@ -39,10 +39,10 @@ type clientBootstrap struct {
 // cf_clearance，没有冷却的话每个对话请求都会重复这几次预热 GET。
 const cookieBootstrapCooldown = 10 * time.Minute
 
-var cookieBootstrap = CookieBootstrap{clients: make(map[httpclient.AuroraHttpClient]*clientBootstrap)}
+var cookieBootstrap = CookieBootstrap{clients: make(map[httpclient.Client]*clientBootstrap)}
 
 // entry 返回 client 的引导状态，并顺带清理早已过期的条目。
-func (b *CookieBootstrap) entry(client httpclient.AuroraHttpClient) *clientBootstrap {
+func (b *CookieBootstrap) entry(client httpclient.Client) *clientBootstrap {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if state, ok := b.clients[client]; ok {
@@ -65,7 +65,7 @@ func (b *CookieBootstrap) coolingDown(state *clientBootstrap) bool {
 }
 
 // finish 记录引导结果。全部请求都失败(网络不通)时移除条目，让下个请求可以立即重试。
-func (b *CookieBootstrap) finish(client httpclient.AuroraHttpClient, state *clientBootstrap, reached bool) {
+func (b *CookieBootstrap) finish(client httpclient.Client, state *clientBootstrap, reached bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if reached {
@@ -81,7 +81,7 @@ func (b *CookieBootstrap) finish(client httpclient.AuroraHttpClient, state *clie
 //
 // 返回 true 表示 jar 已经有"基本可用"的 cookie,可以继续发请求。
 // 返回 false 表示拿不到(被 CF 拦了)。
-func bootstrapCookieJar(client httpclient.AuroraHttpClient, account *accounts.Account) bool {
+func bootstrapCookieJar(client httpclient.Client, account *accounts.Account) bool {
 	state := cookieBootstrap.entry(client)
 	state.mu.Lock()
 	defer state.mu.Unlock()
@@ -128,7 +128,7 @@ func hasUsableCookies(cookies []*http.Cookie) bool {
 
 // ensureBootstrapped 在请求前调用,jar 没初始化就主动引导一次。
 // 失败也不 fatal —— 调用方自己判断后续请求是否被 CF 拦截。
-func ensureBootstrapped(client httpclient.AuroraHttpClient, account *accounts.Account) {
+func ensureBootstrapped(client httpclient.Client, account *accounts.Account) {
 	cookies := client.GetCookies("https://chatgpt.com")
 	if hasUsableCookies(cookies) {
 		return

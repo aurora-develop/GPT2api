@@ -1,63 +1,60 @@
-name: Build Docker Image
+name: Publish Linux images
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_call:
+    secrets:
+      GHCR_PAT:
+        required: false
 
 permissions:
   contents: read
   packages: write
 
-env:
-  GHCR_REPO: ghcr.io/aurora-develop/aurora
-
 jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Resolve version from tag
-        id: version
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binary-linux-*
+          merge-multiple: true
+          path: dist
+      - name: Reuse the Linux release binaries
         shell: bash
         run: |
-          tag="${GITHUB_REF_NAME}"
-          version="${tag#v}"
-          if [ -z "${version}" ] || [ "${version}" = "${tag}" ]; then
-            echo "Expected a tag in the form v<version>, got: ${tag}" >&2
-            exit 1
-          fi
-          echo "version=${version}" >> "${GITHUB_OUTPUT}"
-          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
-          echo "sha_short=${GITHUB_SHA::12}" >> "${GITHUB_OUTPUT}"
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@v3
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          for target in amd64 arm64 armv7 s390x; do
+            mkdir -p "image/${target%v7}"
+            tar -xzf "dist/GPT2api-$version-linux-$target.tar.gz" -C "image/${target%v7}" --strip-components=1
+            test -x "image/${target%v7}/GPT2api"
+          done
+          cat > image/Dockerfile <<'DOCKERFILE'
+          FROM gcr.io/distroless/static-debian12:nonroot
+          ARG TARGETARCH
+          COPY --chmod=755 ${TARGETARCH}/GPT2api /GPT2api
+          EXPOSE 8080
+          USER nonroot:nonroot
+          ENTRYPOINT ["/GPT2api"]
+          DOCKERFILE
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "SHORT_SHA=${GITHUB_SHA::12}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
-          password: ${{ secrets.GHCR_PAT }}
-
-      - name: Build and push to GHCR
-        uses: docker/build-push-action@v6
+          password: ${{ secrets.GHCR_PAT || secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
         with:
-          context: .
-          file: Dockerfile
+          context: ./image
+          file: ./image/Dockerfile
           platforms: linux/amd64,linux/arm64,linux/arm/v7,linux/s390x
           push: true
           provenance: false
           tags: |
-            ${{ env.GHCR_REPO }}:latest
-            ${{ env.GHCR_REPO }}:${{ steps.version.outputs.version }}
-            ${{ env.GHCR_REPO }}:${{ steps.version.outputs.tag }}
-            ${{ env.GHCR_REPO }}:${{ steps.version.outputs.sha_short }}
-          cache-from: type=gha,scope=${{ github.ref_name }}
-          cache-to: type=gha,mode=max,scope=${{ github.ref_name }}
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.IMAGE }}:${{ github.ref_name }}
+            ${{ env.IMAGE }}:${{ env.SHORT_SHA }}

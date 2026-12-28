@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	officialtypes "aurora/typings/official"
+	officialtypes "github.com/aurora-develop/GPT2api/typings/official"
 
 	"github.com/gin-gonic/gin"
 )

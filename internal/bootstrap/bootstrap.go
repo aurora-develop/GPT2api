@@ -8,15 +8,15 @@ import (
 	"sync"
 	"time"
 
-	"aurora/httpclient"
-	bogdanfinn "aurora/httpclient/bogdanfinn"
-	"aurora/internal/accounts"
-	"aurora/internal/browserfp"
-	"aurora/internal/chatgpt"
-	"aurora/internal/config"
-	"aurora/internal/handler"
-	"aurora/internal/proxy"
-	"aurora/util"
+	"github.com/aurora-develop/GPT2api/httpclient"
+	bogdanfinn "github.com/aurora-develop/GPT2api/httpclient/bogdanfinn"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/browserfp"
+	"github.com/aurora-develop/GPT2api/internal/chatgpt"
+	"github.com/aurora-develop/GPT2api/internal/config"
+	"github.com/aurora-develop/GPT2api/internal/handler"
+	"github.com/aurora-develop/GPT2api/internal/proxy"
+	"github.com/aurora-develop/GPT2api/util"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -229,7 +229,7 @@ func exchangeSessionToken(acct *accounts.Account) bool {
 	if acct.SessionToken == "" {
 		return false
 	}
-	fetch := func(client httpclient.AuroraHttpClient) (string, string) {
+	fetch := func(client httpclient.Client) (string, string) {
 		result, _, err := chatgpt.GETTokenForSessionToken(client, acct.SessionToken, acct.Proxy)
 		if err != nil {
 			return "", ""

@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"aurora/internal/browserfp"
+	"github.com/aurora-develop/GPT2api/internal/browserfp"
 )
 
 type chatgpt_message struct {
@@ -169,41 +169,48 @@ type WireAuthor struct {
 
 // WireBody 是 POST /backend-api/f/conversation 的完整请求体。
 type WireBody struct {
-	TurnAttribution            map[string]string      `json:"turn_attribution"`
-	Action                     string                 `json:"action"`
-	Model                      string                 `json:"model"`
-	ParentMessageID            string                 `json:"parent_message_id"`
-	Timezone                   string                 `json:"timezone"`
-	TimezoneOffsetMin          int                    `json:"timezone_offset_min"`
-	IsDoNotRemember            bool                   `json:"is_do_not_remember"`
-	ClientContextualInfo       map[string]interface{} `json:"client_contextual_info"`
-	Messages                   []WireMessage          `json:"messages"`
-	SupportedEncodings         []string               `json:"supported_encodings"`
-	BrowserContext             map[string]string      `json:"browser_context"`
-	GenuiStateSnapshots        []any                  `json:"genui_state_snapshots"`
-	ClientPrepareState         string                 `json:"client_prepare_state"`
-	SupportsBazaarBottomStaging bool                  `json:"supports_bazaar_bottom_staging"`
-	SupportsBazaarAdFollowUps  bool                   `json:"supports_bazaar_ad_follow_ups"`
-	ConversationID             string                 `json:"conversation_id,omitempty"`
-	SystemHints                []string               `json:"system_hints,omitempty"`
+	TurnAttribution             map[string]string      `json:"turn_attribution"`
+	Action                      string                 `json:"action"`
+	Model                       string                 `json:"model"`
+	ParentMessageID             string                 `json:"parent_message_id"`
+	Timezone                    string                 `json:"timezone"`
+	TimezoneOffsetMin           int                    `json:"timezone_offset_min"`
+	IsDoNotRemember             bool                   `json:"is_do_not_remember"`
+	ClientContextualInfo        map[string]interface{} `json:"client_contextual_info"`
+	LocalFunctionNames          []string               `json:"local_function_names,omitempty"`
+	Messages                    []WireMessage          `json:"messages"`
+	SupportedEncodings          []string               `json:"supported_encodings"`
+	BrowserContext              map[string]string      `json:"browser_context"`
+	FollowupCapabilities        map[string]interface{} `json:"followup_capabilities,omitempty"`
+	GenuiStateSnapshots         []any                  `json:"genui_state_snapshots"`
+	ClientPrepareState          string                 `json:"client_prepare_state"`
+	SupportsBazaarBottomStaging bool                   `json:"supports_bazaar_bottom_staging"`
+	SupportsBazaarAdFollowUps   bool                   `json:"supports_bazaar_ad_follow_ups"`
+	ConversationID              string                 `json:"conversation_id,omitempty"`
+	SystemHints                 []string               `json:"system_hints,omitempty"`
 }
 
 // MarshalWire 把内部 ChatGPTRequest 转成线上请求体。
 // browserInstanceID 是 browser_context.instance_id (浏览器 sessionStorage 那一个 uuid)。
 func (c ChatGPTRequest) MarshalWire(browserInstanceID string) ([]byte, error) {
 	body := WireBody{
-		TurnAttribution: map[string]string{"turn_trigger": "composer"},
-		Action:          c.Action,
-		Model:           c.Model,
-		ParentMessageID: c.ParentMessageID,
-		Timezone:        c.Timezone,
-		TimezoneOffsetMin: c.TimezoneOffsetMin,
-		IsDoNotRemember: c.HistoryAndTrainingDisabled,
-		Messages:        make([]WireMessage, 0, len(c.Messages)),
+		TurnAttribution:    map[string]string{"turn_trigger": "composer"},
+		Action:             c.Action,
+		Model:              c.Model,
+		ParentMessageID:    c.ParentMessageID,
+		Timezone:           c.Timezone,
+		TimezoneOffsetMin:  c.TimezoneOffsetMin,
+		IsDoNotRemember:    c.HistoryAndTrainingDisabled,
+		LocalFunctionNames: []string{"local.continue_in_work"},
+		Messages:           make([]WireMessage, 0, len(c.Messages)),
 		SupportedEncodings: []string{"v1"},
-		BrowserContext:  map[string]string{"instance_id": browserInstanceID},
-		GenuiStateSnapshots: []any{},
-		ClientPrepareState:  c.ClientPrepareState,
+		BrowserContext:     map[string]string{"instance_id": browserInstanceID},
+		FollowupCapabilities: map[string]interface{}{
+			"action_client":          "merge_web_link_v4",
+			"supported_system_hints": []string{"picture_v2", "search", "reason", "tatertot"},
+		},
+		GenuiStateSnapshots:         []any{},
+		ClientPrepareState:          c.ClientPrepareState,
 		SupportsBazaarBottomStaging: true,
 		SupportsBazaarAdFollowUps:   true,
 		ConversationID:              c.ConversationID,

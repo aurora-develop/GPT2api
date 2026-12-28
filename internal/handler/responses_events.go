@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"time"
 
-	"aurora/internal/httpstream"
-	officialtypes "aurora/typings/official"
+	"github.com/aurora-develop/GPT2api/internal/httpstream"
+	officialtypes "github.com/aurora-develop/GPT2api/typings/official"
 
 	"github.com/gin-gonic/gin"
 )

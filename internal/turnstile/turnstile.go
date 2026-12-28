@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"aurora/internal/browserfp"
+	"github.com/aurora-develop/GPT2api/internal/browserfp"
 )
 
 const (

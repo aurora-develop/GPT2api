@@ -8,12 +8,12 @@ import (
 	"slices"
 	"strings"
 
-	"aurora/internal/accounts"
-	"aurora/internal/chatgpt"
-	"aurora/internal/toolcall"
-	chatgpt_types "aurora/typings/chatgpt"
-	officialtypes "aurora/typings/official"
-	"aurora/util"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/chatgpt"
+	"github.com/aurora-develop/GPT2api/internal/toolcall"
+	chatgpt_types "github.com/aurora-develop/GPT2api/typings/chatgpt"
+	officialtypes "github.com/aurora-develop/GPT2api/typings/official"
+	"github.com/aurora-develop/GPT2api/util"
 
 	"github.com/gin-gonic/gin"
 )

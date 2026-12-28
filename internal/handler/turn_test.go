@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"aurora/httpclient"
-	"aurora/internal/accounts"
-	"aurora/internal/config"
+	"github.com/aurora-develop/GPT2api/httpclient"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/config"
 
 	fhttp "github.com/bogdanfinn/fhttp"
 	"github.com/bogdanfinn/websocket"
@@ -38,7 +38,7 @@ func (f *fakeUpstream) GetCookies(string) []*http.Cookie {
 	return []*http.Cookie{{Name: "cf_clearance", Value: "x"}}
 }
 
-func (f *fakeUpstream) Request(_ httpclient.HttpMethod, url string, _ httpclient.AuroraHeaders, _ []*http.Cookie, body io.Reader) (*http.Response, error) {
+func (f *fakeUpstream) Request(_ httpclient.HttpMethod, url string, _ httpclient.Headers, _ []*http.Cookie, body io.Reader) (*http.Response, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	path := url[strings.Index(url, "/backend-"):]

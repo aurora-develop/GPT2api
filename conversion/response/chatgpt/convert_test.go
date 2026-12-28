@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"aurora/typings"
-	chatgpt_types "aurora/typings/chatgpt"
+	"github.com/aurora-develop/GPT2api/typings"
+	chatgpt_types "github.com/aurora-develop/GPT2api/typings/chatgpt"
 )
 
 func TestConvertToStringUsesRequestModel(t *testing.T) {

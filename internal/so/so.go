@@ -14,7 +14,7 @@
 package so
 
 import (
-	"aurora/internal/browserfp"
+	"github.com/aurora-develop/GPT2api/internal/browserfp"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -965,7 +965,7 @@ func toStr(value any) string {
 	return fmt.Sprintf("%v", value)
 }
 
-const defaultUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+const defaultUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
 
 func absDiff(a, b float64) float64 {
 	if a > b {

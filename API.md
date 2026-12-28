@@ -1,6 +1,6 @@
-# Aurora 接口文档
+# GPT2api 接口文档
 
-本文档整理 Aurora 当前支持的接口、鉴权方式和 curl 示例。默认服务地址示例为 `http://你的服务器ip:8080`。
+本文档整理 GPT2api 当前支持的接口、鉴权方式和 curl 示例。默认服务地址示例为 `http://你的服务器ip:8080`。
 
 ## 鉴权
 
@@ -64,7 +64,7 @@ curl --location 'http://你的服务器ip:8080/v1/chat/completions' \
 
 ## 工具调用 (Tool Calling)
 
-ChatGPT Web 不原生支持 OpenAI 的 function calling。Aurora 通过文本协议 `<tool_call>{...}</tool_call>` 模拟该能力：请求里声明 `tools` 字段时，Aurora 自动在 system prompt 中注入调用约定，解析模型输出中的 `<tool_call>` 块并转换为标准 OpenAI 格式的 `tool_calls`。
+ChatGPT Web 不原生支持 OpenAI 的 function calling。GPT2api 通过文本协议 `<tool_call>{...}</tool_call>` 模拟该能力：请求里声明 `tools` 字段时，GPT2api 自动在 system prompt 中注入调用约定，解析模型输出中的 `<tool_call>` 块并转换为标准 OpenAI 格式的 `tool_calls`。
 
 ### 声明工具并发起调用
 
@@ -94,7 +94,7 @@ curl --location 'http://你的服务器ip:8080/v1/chat/completions' \
 }'
 ```
 
-当模型决定调用工具时,Aurora 返回的响应 `finish_reason` 为 `tool_calls`,并在 `choices[0].message.tool_calls` 中列出调用：
+当模型决定调用工具时,GPT2api 返回的响应 `finish_reason` 为 `tool_calls`,并在 `choices[0].message.tool_calls` 中列出调用：
 
 ```json
 {
@@ -180,7 +180,7 @@ curl --location 'http://你的服务器ip:8080/v1/chat/completions' \
 ### 限制
 
 - **强制非流式**:工具调用模式会强制 `stream=false`(需要完整响应才能识别 sandbox 拒绝并重试)。客户端即使传 `stream: true` 也只会拿到单次 ChatCompletion。
-- **不在服务端执行工具**:Aurora 只做协议转换,工具的实际执行完全由客户端负责。
+- **不在服务端执行工具**:GPT2api 只做协议转换,工具的实际执行完全由客户端负责。
 - **仅解析首个拒绝**:当前实现不会处理"工具执行失败 → 重试"循环;若需重试,由客户端再次发起完整对话。
 
 ## Responses API
@@ -194,7 +194,7 @@ curl --location 'http://你的服务器ip:8080/v1/responses' \
 --data '{
   "model": "auto",
   "instructions": "用简洁中文回答。",
-  "input": "总结一下 Aurora 支持哪些接口。",
+  "input": "总结一下 GPT2api 支持哪些接口。",
   "stream": false
 }'
 ```
@@ -352,12 +352,16 @@ curl --location 'http://你的服务器ip:8080/v1/chat/completions' \
 
 ## 图片生成
 
+生成、编辑、变体共用以下网关别名：`gpt-image-2.6`（默认）、`gpt-image-2.6-sunburst`、`gpt-image-2.6-flare`。成功查询 `GET /v1/models` 时，网关会补齐这三个名称并去重。
+
+JSON 响应和 SSE 事件中的 `model` 表示网关别名。三者都通过 ChatGPT 网页端的 `auto` 路由，具体出图模型由网页端选择。指定别名仅改变网关回传的名称。
+
 ```bash
 curl --location 'http://你的服务器ip:8080/v1/images/generations' \
 --header 'Content-Type: application/json' \
 --header 'Authorization: Bearer access_token' \
 --data '{
-  "model": "gpt-image-2",
+  "model": "gpt-image-2.6",
   "prompt": "A cute orange cat wearing sunglasses, digital art",
   "n": 1,
   "size": "1024x1024",
@@ -410,7 +414,7 @@ data: [DONE]
 curl --location 'http://你的服务器ip:8080/v1/images/edits' \
 --header 'Authorization: Bearer access_token' \
 --form 'prompt="把猫改成柴犬"' \
---form 'model="gpt-image-2"' \
+--form 'model="gpt-image-2.6"' \
 --form 'n=1' \
 --form 'response_format="url"' \
 --form 'image=@"/path/to/cat.png"'
@@ -433,7 +437,7 @@ curl --location 'http://你的服务器ip:8080/v1/images/edits' \
 --header 'Content-Type: application/json' \
 --header 'Authorization: Bearer access_token' \
 --data '{
-  "model": "gpt-image-2",
+  "model": "gpt-image-2.6",
   "n": 1,
   "response_format": "url",
   "input": [

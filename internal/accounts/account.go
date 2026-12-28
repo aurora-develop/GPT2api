@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"aurora/httpclient"
-	"aurora/httpclient/bogdanfinn"
+	"github.com/aurora-develop/GPT2api/httpclient"
+	"github.com/aurora-develop/GPT2api/httpclient/bogdanfinn"
 	tls_client "github.com/bogdanfinn/tls-client"
 	"github.com/bogdanfinn/tls-client/profiles"
 )
@@ -80,7 +80,7 @@ type Account struct {
 	ChatGPTAccountID string // 来自 JWT: https://api.openai.com/auth.chatgpt_account_id
 
 	// 隔离单元（每个账号独立）
-	Client      httpclient.AuroraHttpClient // 专属 TLS Client
+	Client      httpclient.Client // 专属 TLS Client
 	Proxy       string                      // 专属代理 IP
 	Fingerprint BrowserFingerprint          // 专属指纹
 

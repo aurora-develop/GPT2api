@@ -3,9 +3,9 @@ package chatgpt
 import (
 	"strings"
 
-	"aurora/typings"
-	chatgpt_types "aurora/typings/chatgpt"
-	official_types "aurora/typings/official"
+	"github.com/aurora-develop/GPT2api/typings"
+	chatgpt_types "github.com/aurora-develop/GPT2api/typings/chatgpt"
+	official_types "github.com/aurora-develop/GPT2api/typings/official"
 )
 
 // sourceMarker 单独到达时表示引用标记的开头，需等后续帧补全。

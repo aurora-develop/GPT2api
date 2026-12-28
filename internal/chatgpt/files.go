@@ -1,8 +1,8 @@
 package chatgpt
 
 import (
-	"aurora/httpclient"
-	"aurora/internal/accounts"
+	"github.com/aurora-develop/GPT2api/httpclient"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -60,8 +60,23 @@ func LookupUploadedFile(fileID string) (UploadedFile, bool) {
 	return file, ok
 }
 
-// UploadFile 执行完整三步上传,对齐 chatgpttoapi/files.go UploadFile。
-func UploadFile(client httpclient.AuroraHttpClient, account *accounts.Account, proxy, filename, mimeHint string, data []byte) (UploadedFile, int, error) {
+// UploadOptions 控制文件上传的业务场景（例如图片编辑蒙版 image_edit_mask / dalle_agent）。
+type UploadOptions struct {
+	UseCase        string
+	EntrySurface   string
+	StoreInLibrary *bool
+}
+
+// UploadFile 执行完整三步上传（对齐 2026-12-27 HAR）。
+func UploadFile(client httpclient.Client, account *accounts.Account, proxy, filename, mimeHint string, data []byte) (UploadedFile, int, error) {
+	return UploadFileWithOptions(client, account, proxy, filename, mimeHint, data, UploadOptions{})
+}
+
+// UploadFileWithOptions 按指定场景执行三步上传：
+// 1. POST /backend-api/files
+// 2. PUT <azure_upload_url>
+// 3. POST /backend-api/files/process_upload_stream（不支持时回退 /files/{file_id}/uploaded）
+func UploadFileWithOptions(client httpclient.Client, account *accounts.Account, proxy, filename, mimeHint string, data []byte, opts UploadOptions) (UploadedFile, int, error) {
 	if proxy != "" {
 		client.SetProxy(proxy)
 	}
@@ -73,9 +88,16 @@ func UploadFile(client httpclient.AuroraHttpClient, account *accounts.Account, p
 	}
 
 	mime, ext := resolveMime(data, mimeHint)
-	useCase := "multimodal"
-	if !strings.HasPrefix(mime, "image/") {
-		useCase = "my_files"
+	useCase := strings.TrimSpace(opts.UseCase)
+	if useCase == "" {
+		useCase = "multimodal"
+		if !strings.HasPrefix(mime, "image/") {
+			useCase = "my_files"
+		}
+	}
+	storeInLibrary := true
+	if opts.StoreInLibrary != nil {
+		storeInLibrary = *opts.StoreInLibrary
 	}
 	filename = strings.TrimSpace(filename)
 	if filename == "" {
@@ -90,16 +112,25 @@ func UploadFile(client httpclient.AuroraHttpClient, account *accounts.Account, p
 		}
 	}
 
-	// ---- Step 1: POST /backend-api/files ----
+	// ---- Step 1: POST /backend-api/files (对齐 2026-12-27 图片编辑请求.har) ----
 	step1Payload := map[string]interface{}{
-		"file_name":  filename,
-		"file_size":  len(data),
-		"use_case":   useCase,
-		"mime_type":  mime,
-		"store_in_library":         true,
-		"library_persistence_mode": "opportunistic",
+		"file_name":                                        filename,
+		"file_size":                                        len(data),
+		"client_resolved_mime_type":                        mime,
+		"mime_resolution_source":                           "filename_extension",
+		"mime_type":                                        mime,
+		"reset_rate_limits":                                false,
+		"supports_direct_azure_multipart":                  true,
+		"supports_web_upload_transport_layer":              false,
+		"supports_direct_azure_multipart_connection_sharding": false,
+		"timezone_offset_min":                              conversationTimezoneOffset(),
+		"use_case":                                         useCase,
+		"store_in_library":                                 storeInLibrary,
 	}
-	if width > 0 && height > 0 {
+	if opts.EntrySurface != "" {
+		step1Payload["entry_surface"] = opts.EntrySurface
+	}
+	if width > 0 && height > 0 && opts.EntrySurface != "image_edit_mask" {
 		step1Payload["width"] = width
 		step1Payload["height"] = height
 	}
@@ -114,9 +145,29 @@ func UploadFile(client httpclient.AuroraHttpClient, account *accounts.Account, p
 		return UploadedFile{}, status, err
 	}
 
-	// ---- Step 3: POST /backend-api/files/{file_id}/uploaded ----
-	if status, err := confirmUpload(client, account, meta.FileID); err != nil {
-		return UploadedFile{}, status, err
+	// ---- Step 3: POST /backend-api/files/process_upload_stream (回退 /files/{file_id}/uploaded) ----
+	streamPayload := map[string]interface{}{
+		"file_id":                  meta.FileID,
+		"file_name":                filename,
+		"index_for_retrieval":      useCase == "my_files",
+		"library_persistence_mode": "opportunistic",
+		"metadata": map[string]interface{}{
+			"store_in_library": storeInLibrary,
+		},
+		"mime_type": mime,
+		"use_case":  useCase,
+	}
+	if opts.EntrySurface != "" {
+		streamPayload["entry_surface"] = opts.EntrySurface
+	}
+	if status, err := processUploadStream(client, account, streamPayload); err != nil {
+		if status == http.StatusNotFound || status == http.StatusMethodNotAllowed || status == http.StatusNotImplemented {
+			if fallbackStatus, fallbackErr := confirmUpload(client, account, meta.FileID); fallbackErr != nil {
+				return UploadedFile{}, fallbackStatus, fallbackErr
+			}
+		} else {
+			return UploadedFile{}, status, err
+		}
 	}
 
 	result := UploadedFile{
@@ -134,13 +185,13 @@ func UploadFile(client httpclient.AuroraHttpClient, account *accounts.Account, p
 	return result, http.StatusOK, nil
 }
 
-func createUpload(client httpclient.AuroraHttpClient, account *accounts.Account, payload map[string]interface{}) (uploadMetaResponse, int, error) {
+func createUpload(client httpclient.Client, account *accounts.Account, payload map[string]interface{}) (uploadMetaResponse, int, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return uploadMetaResponse{}, http.StatusInternalServerError, err
 	}
 	header := baseHeaderFromAccount(account)
-	header.Set("Accept", "application/json")
+	header.Set("Accept", "*/*")
 	header.Set("Content-Type", "application/json")
 	if account.Token != "" {
 		header.Set("Authorization", "Bearer "+account.Token)
@@ -168,16 +219,24 @@ func createUpload(client httpclient.AuroraHttpClient, account *accounts.Account,
 	return meta, response.StatusCode, nil
 }
 
-func putUpload(client httpclient.AuroraHttpClient, uploadURL, contentType string, data []byte) (int, error) {
-	header := make(httpclient.AuroraHeaders)
+func putUpload(client httpclient.Client, uploadURL, contentType string, data []byte) (int, error) {
+	header := make(httpclient.Headers)
+	header.Set("Accept", "*/*")
+	header.Set("Accept-Language", "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7")
 	header.Set("Content-Type", contentType)
+	header.Set("Origin", "https://chatgpt.com")
+	header.Set("Priority", "u=1, i")
+	header.Set("Referer", "https://chatgpt.com/")
+	header.Set("Sec-Ch-Ua", `"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"`)
+	header.Set("Sec-Ch-Ua-Mobile", "?0")
+	header.Set("Sec-Ch-Ua-Platform", `"Windows"`)
+	header.Set("Sec-Fetch-Dest", "empty")
+	header.Set("Sec-Fetch-Mode", "cors")
+	header.Set("Sec-Fetch-Site", "cross-site")
+	header.Set("User-Agent", defaultUserAgent())
+	header.Set("X-Ms-Blob-Content-Type", contentType)
 	header.Set("X-Ms-Blob-Type", "BlockBlob")
 	header.Set("X-Ms-Version", "2020-04-08")
-	header.Set("Origin", "https://chatgpt.com")
-	header.Set("Referer", "https://chatgpt.com/")
-	header.Set("User-Agent", defaultUserAgent())
-	header.Set("Accept", "application/json, text/plain, */*")
-	header.Set("Accept-Language", "en-US,en;q=0.8")
 	response, err := client.Request(http.MethodPut, uploadURL, header, nil, bytes.NewReader(data))
 	if err != nil {
 		return http.StatusInternalServerError, err
@@ -190,9 +249,36 @@ func putUpload(client httpclient.AuroraHttpClient, uploadURL, contentType string
 	return response.StatusCode, nil
 }
 
-func confirmUpload(client httpclient.AuroraHttpClient, account *accounts.Account, fileID string) (int, error) {
+func processUploadStream(client httpclient.Client, account *accounts.Account, payload map[string]interface{}) (int, error) {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
 	header := baseHeaderFromAccount(account)
-	header.Set("Accept", "application/json")
+	header.Set("Accept", "*/*")
+	header.Set("Content-Type", "application/json")
+	if account.Token != "" {
+		header.Set("Authorization", "Bearer "+account.Token)
+	}
+	if account.PUID != "" {
+		header.Set("Cookie", "_puid="+account.PUID+";")
+	}
+	setTeamAccountHeader(header, account)
+	response, err := client.Request(http.MethodPost, BaseURL+"/files/process_upload_stream", header, nil, bytes.NewReader(body))
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	defer response.Body.Close()
+	responseBody, _ := io.ReadAll(response.Body)
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return response.StatusCode, fmt.Errorf("process upload stream failed: %s", string(responseBody))
+	}
+	return response.StatusCode, nil
+}
+
+func confirmUpload(client httpclient.Client, account *accounts.Account, fileID string) (int, error) {
+	header := baseHeaderFromAccount(account)
+	header.Set("Accept", "*/*")
 	header.Set("Content-Type", "application/json")
 	if account.Token != "" {
 		header.Set("Authorization", "Bearer "+account.Token)

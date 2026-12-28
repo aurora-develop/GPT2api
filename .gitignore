@@ -6,7 +6,7 @@ tools/authenticator/access_tokens.txt
 *.txt
 *.log
 /cmd/_probe/
-aurora
+GPT2api
 tools/authenticator/.proxies.txt.swp
 .env
 *.har

@@ -550,6 +550,7 @@ func NewOpenAISessionToken(session_token string, access_token string) *OpenAIAcc
 }
 
 type ImageGenerationResponse struct {
+	Model   string                `json:"model,omitempty"`
 	Created int64                 `json:"created"`
 	Data    []ImageGenerationData `json:"data"`
 }

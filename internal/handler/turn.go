@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"strings"
 
-	"aurora/httpclient"
-	"aurora/internal/accounts"
-	"aurora/internal/chatgpt"
-	chatgpt_types "aurora/typings/chatgpt"
+	"github.com/aurora-develop/GPT2api/httpclient"
+	"github.com/aurora-develop/GPT2api/internal/accounts"
+	"github.com/aurora-develop/GPT2api/internal/chatgpt"
+	chatgpt_types "github.com/aurora-develop/GPT2api/typings/chatgpt"
 
 	"github.com/bogdanfinn/websocket"
 	"github.com/gin-gonic/gin"
@@ -20,7 +20,7 @@ import (
 // chat/completions、responses 与工具调用共用它，只在输出协议上有差异。
 type turn struct {
 	account          *accounts.Account
-	client           httpclient.AuroraHttpClient
+	client           httpclient.Client
 	state            *chatgpt.ChatClientState
 	request          chatgpt_types.ChatGPTRequest
 	requestID        string
@@ -199,7 +199,7 @@ func (h *ChatHandler) pingSentinel(t *turn, state chatgpt.ChatClientState, turnS
 }
 
 // newTurn 组装回合。previous 非 nil 时延续 previous_response_id 指向的会话。
-func (h *ChatHandler) newTurn(account *accounts.Account, client httpclient.AuroraHttpClient, request chatgpt_types.ChatGPTRequest, previous *chatgpt.ChatClientState, model, artifactDelivery string, stream bool) *turn {
+func (h *ChatHandler) newTurn(account *accounts.Account, client httpclient.Client, request chatgpt_types.ChatGPTRequest, previous *chatgpt.ChatClientState, model, artifactDelivery string, stream bool) *turn {
 	state := previous
 	if state != nil {
 		request.ConversationID = state.ConversationID
