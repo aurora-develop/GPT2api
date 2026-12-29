@@ -362,6 +362,9 @@ type PatchState struct {
 	nextRefIdx int
 	// text 承载正文的逐 token 追加。
 	text TextBuffer
+	// LastAppend tracks the most recent appended text chunk for /message/content/parts/0
+	// so upstream echo batches (update_time + repeated append) can be skipped safely.
+	LastAppend string
 }
 
 // AppendText 把增量追加到正文第一段。
@@ -370,6 +373,7 @@ func (state *PatchState) AppendText(delta string) {
 	parts := state.Response.Message.Content.Parts
 	current, _ := parts[0].(string)
 	parts[0] = state.text.Append(current, delta)
+	state.LastAppend = delta
 }
 
 // EnsurePatchDefaults 确保 patch state 的默认值。
@@ -399,6 +403,7 @@ func ResetMessage(state *PatchState) {
 	state.Response.Message = chatgpt_types.Message{}
 	state.Channel = ""
 	state.nextRefIdx = 0
+	state.LastAppend = ""
 	for key := range state.CiteAlts {
 		if strings.HasPrefix(key, "ref:") {
 			delete(state.CiteAlts, key)
@@ -464,6 +469,7 @@ func ApplyPatch(state *PatchState, patchPath string, operation string, value int
 				state.AppendText(text)
 			} else {
 				state.Response.Message.Content.Parts[0] = text
+				state.LastAppend = ""
 			}
 		}
 	case patchPath == "/message/metadata/message_type":

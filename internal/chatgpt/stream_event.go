@@ -2,6 +2,7 @@ package chatgpt
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/aurora-develop/GPT2api/internal/sseparser"
 	chatgpt_types "github.com/aurora-develop/GPT2api/typings/chatgpt"
@@ -107,6 +108,16 @@ func applyConversationPatch(raw map[string]interface{}, state *sseparser.PatchSt
 }
 
 func applyPatchBatch(state *sseparser.PatchState, batch []interface{}) bool {
+	hasUpdateTime := false
+	for _, item := range batch {
+		if op, ok := item.(map[string]interface{}); ok {
+			if p, _ := op["p"].(string); p == "/message/update_time" {
+				hasUpdateTime = true
+				break
+			}
+		}
+	}
+
 	applied := false
 	for _, item := range batch {
 		op, ok := item.(map[string]interface{})
@@ -115,6 +126,14 @@ func applyPatchBatch(state *sseparser.PatchState, batch []interface{}) bool {
 		}
 		subPath, _ := op["p"].(string)
 		subOp, _ := op["o"].(string)
+		// Some upstream proxies echo the preceding /message/content/parts/0 append
+		// inside a compound patch carrying /message/update_time. Skip exact echoes.
+		if hasUpdateTime && subOp == "append" && strings.HasPrefix(subPath, "/message/content/parts/0") {
+			if text, ok := op["v"].(string); ok && text != "" && text == state.LastAppend {
+				state.LastAppend = ""
+				continue
+			}
+		}
 		if sseparser.ApplyPatch(state, subPath, subOp, op["v"]) {
 			applied = true
 		}
