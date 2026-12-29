@@ -18,8 +18,9 @@ type Config struct {
 	MaxContinueCount   int
 	EnableHistory      bool
 	EnableExternalToken bool  // 是否接受外部传入的 accessToken
-	ToolCallingEnabled bool
-	RefusalRetries     int
+	ToolCallingEnabled      bool
+	ToolCallRecoverFromText bool
+	RefusalRetries          int
 	DebugToolLog       string
 	FreeAccounts       bool
 	FreeAccountsNum    int
@@ -42,8 +43,9 @@ func Load() Config {
 		MaxContinueCount:   getIntEnv("MAX_CONTINUE_COUNT", 3),
 		EnableHistory:      getBoolEnv("ENABLE_HISTORY", false),
 		EnableExternalToken: getBoolEnv("ENABLE_EXTERNAL_TOKEN", true),
-		ToolCallingEnabled: getBoolEnv("TOOL_CALLING_ENABLED", true),
-		RefusalRetries:     getIntEnv("REFUSAL_RETRIES", 3),
+		ToolCallingEnabled:      getBoolEnv("TOOL_CALLING_ENABLED", true),
+		ToolCallRecoverFromText: getBoolEnv("TOOLCALL_RECOVER_FROM_TEXT", true),
+		RefusalRetries:          getIntEnv("REFUSAL_RETRIES", 3),
 		DebugToolLog:       os.Getenv("DEBUG_TOOL_LOG"),
 		FreeAccounts:       getBoolEnv("FREE_ACCOUNTS", false),
 		FreeAccountsNum:    getIntEnv("FREE_ACCOUNTS_NUM", 1024),

@@ -24,10 +24,17 @@ const (
 
 // Parser 是流式 <tool_call> 解析器。每收到一段文本,调用 Feed 拿到增量。
 type Parser struct {
-	buffer       string
-	inside       bool
-	emittedCount int
-	emittedText  bool
+	buffer         string
+	inside         bool
+	emittedCount   int
+	emittedText    bool
+	strictTagsOnly bool
+}
+
+// SetStrictTagsOnly disables Flush's tagless-JSON fallback so only content
+// inside <tool_call> tags is parsed as tool calls.
+func (p *Parser) SetStrictTagsOnly(v bool) {
+	p.strictTagsOnly = v
 }
 
 // NewParser 构造一个解析器。零值不可直接使用。
@@ -124,10 +131,12 @@ func (p *Parser) Flush() (textDelta string, toolCalls []official.ToolCall) {
 	}
 	// 不在工具块里 —— 看剩余文本是否整体就是一个 JSON
 	if p.emittedCount == 0 {
-		if tc := buildToolCallFromRaw(remaining); tc != nil {
-			toolCalls = append(toolCalls, *tc)
-			p.emittedCount++
-			return "", toolCalls
+		if !p.strictTagsOnly {
+			if tc := buildToolCallFromRaw(remaining); tc != nil {
+				toolCalls = append(toolCalls, *tc)
+				p.emittedCount++
+				return "", toolCalls
+			}
 		}
 		if !p.emittedText {
 			return remaining, nil
