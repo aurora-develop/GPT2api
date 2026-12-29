@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"strings"
 )
 
@@ -16,6 +17,12 @@ import (
 // 上游通常返回纯文本,也可能返回 JSON 包裹。
 type TranscribeResult struct {
 	Text string `json:"text,omitempty"`
+}
+
+var quoteEscaper = strings.NewReplacer("\\", "\\\\", `"`, "\\\"")
+
+func escapeQuotes(s string) string {
+	return quoteEscaper.Replace(s)
 }
 
 // TranscribeAudio 调用 ChatGPT 内部 /backend-api/transcribe 接口完成语音转文字。
@@ -40,12 +47,21 @@ func TranscribeAudio(client httpclient.Client, account *accounts.Account, proxy 
 		return "", http.StatusBadRequest, fmt.Errorf("empty audio data")
 	}
 
-	// 构建 multipart body
+	if filename == "" {
+		filename = "audio.mp3"
+	}
+	if mimeType == "" {
+		mimeType = "audio/mpeg"
+	}
+
+	// 构建 multipart body（显式设置 part Content-Type）
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 
-	// file 字段
-	partWriter, err := w.CreateFormFile("file", filename)
+	partHeader := make(textproto.MIMEHeader)
+	partHeader.Set("Content-Disposition", fmt.Sprintf(`form-data; name="file"; filename="%s"`, escapeQuotes(filename)))
+	partHeader.Set("Content-Type", mimeType)
+	partWriter, err := w.CreatePart(partHeader)
 	if err != nil {
 		return "", http.StatusInternalServerError, fmt.Errorf("create form file: %w", err)
 	}

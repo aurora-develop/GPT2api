@@ -145,9 +145,11 @@ func GetTTS(client httpclient.Client, account *accounts.Account, msgId, convId, 
 		client.SetProxy(proxy)
 	}
 	params := url.Values{}
-	params.Set("message_id", msgId)
 	params.Set("conversation_id", convId)
-	params.Set("voice", voice)
+	params.Set("message_id", msgId)
+	if voice != "" {
+		params.Set("voice", voice)
+	}
 	params.Set("format", format)
 	var reqUrl string
 	if account.Type == accounts.TypeNoAuth {
