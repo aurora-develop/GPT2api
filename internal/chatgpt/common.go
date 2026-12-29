@@ -18,6 +18,7 @@ import (
 	"github.com/aurora-develop/GPT2api/httpclient"
 	"github.com/aurora-develop/GPT2api/internal/accounts"
 	"github.com/aurora-develop/GPT2api/internal/headerbuilder"
+	"github.com/aurora-develop/GPT2api/internal/telemetry"
 	"github.com/aurora-develop/GPT2api/util"
 )
 
@@ -140,11 +141,10 @@ func createBaseHeaderForState(state *ChatClientState) httpclient.Headers {
 // baseHeaderFromAccount 返回带 account.Fingerprint 设备标识的基础 headers。
 func baseHeaderFromAccount(account *accounts.Account) httpclient.Headers {
 	h := createBaseHeader()
+	deviceID := oaiDeviceID
 	if account != nil {
 		if account.Fingerprint.OaiDeviceID != "" {
-			h.Set("Oai-Device-Id", account.Fingerprint.OaiDeviceID)
-		} else {
-			h.Set("Oai-Device-Id", oaiDeviceID)
+			deviceID = account.Fingerprint.OaiDeviceID
 		}
 		if account.Fingerprint.OaiSessionID != "" {
 			h.Set("Oai-Session-Id", account.Fingerprint.OaiSessionID)
@@ -152,6 +152,11 @@ func baseHeaderFromAccount(account *accounts.Account) httpclient.Headers {
 		if account.Fingerprint.UserAgent != "" {
 			h.Set("User-Agent", account.Fingerprint.UserAgent)
 		}
+	}
+	h.Set("Oai-Device-Id", deviceID)
+	h.Set("Oai-Did", deviceID)
+	if sessionVal := telemetry.Default().HeaderValue(); sessionVal != "" {
+		h.Set("Oai-Client-Session", sessionVal)
 	}
 	return h
 }

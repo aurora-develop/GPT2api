@@ -138,6 +138,9 @@ func TestWithConversationHeaders_MainRequest(t *testing.T) {
 	if h["X-Oai-Mcp-Form-Version"] != "2" {
 		t.Fatalf("expected mcp form version 2, got %s", h["X-Oai-Mcp-Form-Version"])
 	}
+	if h["X-Openai-Image-Gen-Result"] != "1" {
+		t.Fatalf("expected X-Openai-Image-Gen-Result=1, got %s", h["X-Openai-Image-Gen-Result"])
+	}
 }
 
 func TestWithConversationHeaders_PrepareRequest(t *testing.T) {
@@ -148,6 +151,9 @@ func TestWithConversationHeaders_PrepareRequest(t *testing.T) {
 	if got := h["Oai-Genui-Client-Actions"]; got != wantTurnActions {
 		t.Fatalf("prepare actions = %q", got)
 	}
+	if h["X-Openai-Image-Gen-Result"] != "1" {
+		t.Fatalf("expected X-Openai-Image-Gen-Result=1 on prepare, got %s", h["X-Openai-Image-Gen-Result"])
+	}
 }
 
 func TestNewBaseHeader(t *testing.T) {
@@ -157,6 +163,9 @@ func TestNewBaseHeader(t *testing.T) {
 	}
 	if h["User-Agent"] == "" {
 		t.Fatal("expected non-empty User-Agent")
+	}
+	if h["Sec-Ch-Ua"] != `"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"` {
+		t.Fatalf("Sec-Ch-Ua = %q, want Chrome 159", h["Sec-Ch-Ua"])
 	}
 }
 

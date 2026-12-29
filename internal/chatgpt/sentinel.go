@@ -420,22 +420,23 @@ func POSTSentinelFinalize(client httpclient.Client, account *accounts.Account, p
 
 // POSTSentinelFinalizeWithState 发送 /sentinel/chat-requirements/finalize（带 state）。
 //
-// 抓包请求体只有 {"prepare_token":"..."};proof / turnstile 在 prepare 阶段
-// 已算好,通过请求头 (OpenAI-Sentinel-Proof-Token / -Turnstile-Token) 复用。
+// 对齐 2026-12-27 HAR 与前端 412512 bundle:
+// 请求体携带 {"prepare_token":..., "proofofwork":..., "turnstile":...},
+// 不在 finalize 请求头里附带 sentinel proof/turnstile header。
 func POSTSentinelFinalizeWithState(client httpclient.Client, account *accounts.Account, prepareToken, proofToken, turnstileToken string, state *ChatClientState) (*sentinelFinalizeResponse, int, error) {
 	apiUrl, targetPath := sentinelURL(account, "/sentinel/chat-requirements/finalize")
 	payload := map[string]string{"prepare_token": prepareToken}
+	if proofToken != "" {
+		payload["proofofwork"] = proofToken
+	}
+	if turnstileToken != "" {
+		payload["turnstile"] = turnstileToken
+	}
 	bodyJSON, err := json.Marshal(payload)
 	if err != nil {
 		return nil, http.StatusInternalServerError, err
 	}
 	header := sentinelHeaderWithState(account, targetPath, state)
-	if proofToken != "" {
-		header.Set("Openai-Sentinel-Proof-Token", proofToken)
-	}
-	if turnstileToken != "" {
-		header.Set("Openai-Sentinel-Turnstile-Token", turnstileToken)
-	}
 	response, err := client.Request(http.MethodPost, apiUrl, header, nil, bytes.NewReader(bodyJSON))
 	if err != nil {
 		return nil, http.StatusInternalServerError, err

@@ -871,17 +871,17 @@ func TestCreateBaseHeaderMatchesWebClientShape(t *testing.T) {
 	first := createBaseHeader()
 	second := createBaseHeader()
 
-	// 对齐 2026-12-18 HAR:Codex WebView / Chrome 158 / zh-CN
+	// 对齐 2026-12-27 HAR:Codex WebView / Chrome 159 / zh-CN
 	if first["Oai-Language"] != "zh-CN" {
 		t.Fatalf("Oai-Language = %q, want zh-CN", first["Oai-Language"])
 	}
 	if first["Accept-Language"] != "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7" {
 		t.Fatalf("Accept-Language = %q, want zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7", first["Accept-Language"])
 	}
-	// UA 必须与 sec-ch-ua 的 Chrome 158 一致
+	// UA 必须与 sec-ch-ua 的 Chrome 159 一致
 	ua := first["User-Agent"]
-	if !strings.Contains(ua, "Chrome/158.") {
-		t.Fatalf("User-Agent = %q, want Chrome 158 to match sec-ch-ua=Chrome 158", ua)
+	if !strings.Contains(ua, "Chrome/159.") {
+		t.Fatalf("User-Agent = %q, want Chrome 159 to match sec-ch-ua=Chrome 159", ua)
 	}
 	if strings.Contains(ua, "Edg/") {
 		t.Fatalf("User-Agent = %q, must not be Edge variant", ua)
@@ -912,9 +912,9 @@ func TestCreateBaseHeaderMatchesWebClientShape(t *testing.T) {
 	if first["X-Openai-Codex-Window-Type"] != "browser" {
 		t.Fatalf("X-Openai-Codex-Window-Type = %q, want browser", first["X-Openai-Codex-Window-Type"])
 	}
-	// sec-ch-ua 必须跟 UA 一致(都是 Chrome 158)
-	if first["Sec-Ch-Ua"] != `"Chromium";v="158", "Not.A/Brand";v="24", "Google Chrome";v="158"` {
-		t.Fatalf("Sec-Ch-Ua = %q, want Chrome 158", first["Sec-Ch-Ua"])
+	// sec-ch-ua 必须跟 UA 一致(都是 Chrome 159)
+	if first["Sec-Ch-Ua"] != `"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"` {
+		t.Fatalf("Sec-Ch-Ua = %q, want Chrome 159", first["Sec-Ch-Ua"])
 	}
 }
 

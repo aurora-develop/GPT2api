@@ -102,12 +102,14 @@ func HandlerTTS(response *http.Response, input string) (string, string) {
 
 func getTTSBlobFromURL(client httpclient.Client, account *accounts.Account, reqURL string) ([]byte, int, error) {
 	header := baseHeaderFromAccount(account)
-	header.Set("Accept", "audio/*,*/*")
+	delete(header, "Origin")
+	header.Set("Accept", "*/*")
 	if !(account.Type == accounts.TypeNoAuth) && account.Token != "" {
 		header.Set("Authorization", "Bearer "+account.Token)
 	}
 	if account.Type == accounts.TypeNoAuth {
 		header.Set("Oai-Device-Id", account.Token)
+		header.Set("Oai-Did", account.Token)
 	}
 	if account.PUID != "" {
 		header.Set("Cookie", "_puid="+account.PUID+";")

@@ -46,14 +46,12 @@ func POSTConversationInit(client httpclient.Client, account *accounts.Account, s
 	} else {
 		apiUrl = BaseURL + "/conversation/init"
 	}
-	targetPath := "/backend-api/conversation/init"
 	header := createBaseHeaderForState(state)
 	header.Set("Accept", "*/*")
 	header.Set("Content-Type", "application/json")
 	header.Set("Oai-Client-Session", telemetry.Default().HeaderValue())
 	header.Set("X-Openai-Rate-Limit-Join-Workspace-Composer", "1")
-	header.Set("X-Openai-Target-Path", targetPath)
-	header.Set("X-Openai-Target-Route", targetPath)
+	header.Set("X-Openai-Image-Gen-Result", "1")
 	if account != nil && account.Type == accounts.TypeNoAuth && account.Token != "" {
 		header.Set("Oai-Device-Id", account.Token)
 		header.Set("Oai-Did", account.Token)

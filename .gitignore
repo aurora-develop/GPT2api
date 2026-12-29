@@ -10,6 +10,7 @@ GPT2api
 tools/authenticator/.proxies.txt.swp
 .env
 *.har
+internal/turnstile/testdata/har_*.b64
 .idea/
 /logs/
 /target/

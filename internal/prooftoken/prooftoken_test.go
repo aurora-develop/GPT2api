@@ -1,9 +1,41 @@
 package prooftoken
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/aurora-develop/GPT2api/internal/browserfp"
 )
+
+func TestGenerateRequirementsTokenMatches20261227WireFormat(t *testing.T) {
+	cfg := NewConfig("")
+	tok := cfg.GenerateRequirementsToken()
+	if !strings.HasPrefix(tok, PrefixRequirements) {
+		t.Fatalf("prefix mismatch: %q", tok)
+	}
+	if strings.HasSuffix(tok, Suffix) {
+		t.Fatalf("requirements token must not carry ~S suffix: %q", tok)
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(tok, PrefixRequirements))
+	if err != nil {
+		t.Fatalf("invalid base64 payload: %v", err)
+	}
+	var fields []any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatalf("invalid json array: %v", err)
+	}
+	if len(fields) != 25 {
+		t.Fatalf("field count = %d, want 25", len(fields))
+	}
+	if ua, _ := fields[4].(string); !strings.Contains(ua, "Chrome/159.") {
+		t.Fatalf("fields[4] UA = %q, want Chrome/159", ua)
+	}
+	if buildID, _ := fields[6].(string); buildID != browserfp.DefaultBuildID {
+		t.Fatalf("fields[6] buildID = %q, want %q", buildID, browserfp.DefaultBuildID)
+	}
+}
 
 func TestSolveProofOfWorkRejectsOversizedDifficulty(t *testing.T) {
 	tok := (&Config{}).SolveProofOfWork("seed", "123456789")

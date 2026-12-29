@@ -66,22 +66,32 @@ func conversationHeadersWithState(account *accounts.Account, chatToken *TurnStil
 		WithUserAgent(ua).
 		WithAccept(accept).
 		WithContentType("application/json").
-		WithTargetPath(targetPath).
 		WithTurnTraceID(turnTraceID).
 		WithClientSession(telemetry.Default().HeaderValue()).
 		WithComposerRateLimit().
+		WithImageGenResult().
 		WithConduitToken(conduitToken).
 		WithConversationHeaders(targetPath).
 		WithAuth(account).
 		WithCookies(account).
 		WithTeamAccount(account)
 
-	// 抓包里 /f/conversation 只带 prepare-token / proof-token / turnstile-token,
-	// finalize 返回的 chat-requirements token 由 sentinel/ping 使用。
+	// 对齐 2026-12-27 HAR 与 412512 bundle s(e,t,n):
+	// finalize 成功拿到 token 时只发 Openai-Sentinel-Chat-Requirements-Token;
+	// 仅在尚未 finalize 时回退发 Openai-Sentinel-Chat-Requirements-Prepare-Token。
 	if chatToken != nil {
 		soToken := chatToken.ensureSOToken(deviceID)
+		reqToken := chatToken.ChatRequirementsToken
+		if reqToken == "" {
+			reqToken = chatToken.TurnStileToken
+		}
+		prepareToken := ""
+		if reqToken == "" {
+			prepareToken = chatToken.ChatRequirementsPrepareToken
+		}
 		b.WithSentinelTokens(headerbuilder.SentinelTokens{
-			ChatRequirementsPrepareToken: chatToken.ChatRequirementsPrepareToken,
+			TurnStileToken:               reqToken,
+			ChatRequirementsPrepareToken: prepareToken,
 			ProofOfWorkToken:             chatToken.ProofOfWorkToken,
 			TurnstileToken:               chatToken.TurnstileToken,
 			SOToken:                      soToken,
@@ -128,7 +138,6 @@ func sentinelHeaderWithState(account *accounts.Account, targetPath string, state
 		WithSessionID(sessionID).
 		WithUserAgent(ua).
 		WithContentType("application/json").
-		WithTargetPath(targetPath).
 		WithClientSession(telemetry.Default().HeaderValue()).
 		WithAuth(account).
 		WithTeamAccount(account)
@@ -141,65 +150,29 @@ func imageConversationHeaders(account *accounts.Account, turnStile *TurnStile, c
 }
 
 // imageConversationHeadersWithState 创建图片对话请求的 header（带 state）。
+// 对齐 2026-12-27 HAR: 复用 conversationHeadersWithState，使图片 prepare/主请求
+// 携带完整的 turn/streaming/telemetry/image-gen-result 与 sentinel header。
 func imageConversationHeadersWithState(account *accounts.Account, turnStile *TurnStile, conduitToken, accept string, state *ChatClientState) httpclient.Headers {
-	conversationID := ""
-	deviceID := account.Fingerprint.OaiDeviceID
-	if deviceID == "" {
-		deviceID = oaiDeviceID
-	}
-	sessionID := account.Fingerprint.OaiSessionID
-	if sessionID == "" {
-		sessionID = oaiSessionID
-	}
-	ua := account.Fingerprint.UserAgent
-	if state != nil {
-		if state.ConversationID != "" {
-			conversationID = state.ConversationID
-		}
-		if state.DeviceID != "" {
-			deviceID = state.DeviceID
-		}
-		if state.SessionID != "" {
-			sessionID = state.SessionID
-		}
-		if state.UserAgent != "" {
-			ua = state.UserAgent
-		}
-	}
-
-	b := headerbuilder.New().
-		WithBaseHeaders(conversationID).
-		WithDeviceID(deviceID).
-		WithSessionID(sessionID).
-		WithUserAgent(ua).
-		WithContentType("application/json").
-		WithAccept(accept).
-		WithConduitToken(conduitToken).
-		WithAuth(account).
-		WithCookies(account).
-		WithTeamAccount(account).
-		WithSentinelTokens(headerbuilder.SentinelTokens{
-			TurnStileToken:   turnStile.TurnStileToken,
-			ProofOfWorkToken: turnStile.ProofOfWorkToken,
-			TurnstileToken:   turnStile.TurnstileToken,
-		})
-
+	path := "/f/conversation/prepare"
+	turnTraceID := uuid.NewString()
+	sentinel := (*TurnStile)(nil)
 	if accept == "text/event-stream" {
-		b.WithTurnTraceID(uuid.NewString())
+		path = "/f/conversation"
+		sentinel = turnStile
 	}
-
-	return b.Build()
+	_, targetPath := conversationURL(account, path)
+	return conversationHeadersWithState(account, sentinel, accept, targetPath, conduitToken, turnTraceID, state)
 }
 
 // conversationFetchHeaders 创建查询对话的 header。
 func conversationFetchHeaders(account *accounts.Account) httpclient.Headers {
 	header := baseHeaderFromAccount(account)
-	header.Set("Accept", "application/json")
-	header.Set("Content-Type", "application/json")
-	if account.Token != "" {
+	header.Set("Accept", "*/*")
+	header.Set("X-Openai-Image-Gen-Result", "1")
+	if account != nil && account.Token != "" {
 		header.Set("Authorization", "Bearer "+account.Token)
 	}
-	if account.PUID != "" {
+	if account != nil && account.PUID != "" {
 		header.Set("Cookie", "_puid="+account.PUID+";")
 	}
 	setTeamAccountHeader(header, account)

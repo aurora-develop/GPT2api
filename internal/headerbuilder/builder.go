@@ -28,7 +28,7 @@ func (b *Builder) Build() httpclient.Headers {
 
 // WithBaseHeaders 设置浏览器基础 header（Accept, Origin, sec-ch-ua 等）。
 //
-// 对齐 2026-12-18 chatgpt.com HAR (Codex WebView / Chrome 158):
+// 对齐 2026-12-27 chatgpt.com HAR (Codex WebView / Chrome 159):
 // 该版本不再发送 oai-client-build-number / oai-client-version,
 // 改为 originator + x-openai-web-frontend + x-openai-codex-window-type 标记前端形态。
 func (b *Builder) WithBaseHeaders(conversationID string) *Builder {
@@ -41,7 +41,7 @@ func (b *Builder) WithBaseHeaders(conversationID string) *Builder {
 	} else {
 		b.header.Set("Referer", "https://chatgpt.com/")
 	}
-	b.header.Set("Sec-Ch-Ua", `"Chromium";v="158", "Not.A/Brand";v="24", "Google Chrome";v="158"`)
+	b.header.Set("Sec-Ch-Ua", `"Google Chrome";v="159", "Not/A)Brand";v="8", "Chromium";v="159"`)
 	b.header.Set("Sec-Ch-Ua-Mobile", "?0")
 	b.header.Set("Sec-Ch-Ua-Platform", `"Windows"`)
 	b.header.Set("Priority", "u=1, i")
@@ -89,6 +89,13 @@ func (b *Builder) WithClientSession(value string) *Builder {
 // (只在 conversation/init、f/conversation、f/conversation/prepare 上出现)。
 func (b *Builder) WithComposerRateLimit() *Builder {
 	b.header.Set("X-Openai-Rate-Limit-Join-Workspace-Composer", "1")
+	return b
+}
+
+// WithImageGenResult 设置 2026-12-27 HAR 新增的图片生成结果能力 header
+// (出现在 conversation/init、f/conversation/prepare、f/conversation 及 conversation 查询端点)。
+func (b *Builder) WithImageGenResult() *Builder {
+	b.header.Set("X-Openai-Image-Gen-Result", "1")
 	return b
 }
 
@@ -220,7 +227,7 @@ func (b *Builder) WithTurnTraceID(id string) *Builder {
 // ── Conversation 特有 header ──
 
 // WithTurnHeaders 设置 composer → turn 链路的客户端能力 header
-// (对齐抓包: oai-genui-client-actions / x-oai-mcp-form-version / x-openai-beacon-*)。
+// (对齐抓包: oai-genui-client-actions / x-oai-mcp-form-version / x-openai-beacon-* / x-openai-image-gen-result)。
 func (b *Builder) WithTurnHeaders() *Builder {
 	b.header.Set("Oai-Genui-Client-Actions",
 		"open_entity_detail,run_plugin_tool,run_action_plugin,launch_ecosystem_widget,"+
@@ -232,6 +239,7 @@ func (b *Builder) WithTurnHeaders() *Builder {
 	b.header.Set("X-Openai-Beacon-Dot-Handoff", "2")
 	b.header.Set("X-Openai-Beacon-Google-Auth", "1")
 	b.header.Set("X-Openai-Beacon-Workspace-Discovery-Plugin-Usage", "1")
+	b.header.Set("X-Openai-Image-Gen-Result", "1")
 	return b
 }
 

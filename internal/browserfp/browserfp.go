@@ -42,10 +42,10 @@ func LanguageSlices() [][]string {
 
 // ─── 通用数据池 ──────────────────────────────────────────────────────────
 
-// UserAgents 与 Chrome 158 TLS profile 对齐的桌面 UA 池。
-// 来源: 2026-12-18 chatgpt.com HAR (Codex WebView),UA 与 sec-ch-ua v="158" 同步。
+// UserAgents 与 Chrome 159 (Codex WebView) 抓包对齐的桌面 UA 池。
+// 来源: 2026-12-27 chatgpt.com HAR (Codex WebView),UA 与 sec-ch-ua v="159" 同步。
 var UserAgents = []string{
-	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
 }
 
 // Languages 浏览器 navigator.languages 组合。
@@ -129,15 +129,16 @@ var NavigatorProbes = []string{
 // SDK 会从中随机挑一个写进 fingerprint[5]。
 var ScriptURLs = []string{
 	"https://chatgpt.com/cdn-cgi/challenge-platform/scripts/jsd/api.js?onload=jsdOnload",
-	"https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/344106.3b9724f7df.js",
-	"https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/602065.113fd0727a.js",
-	"https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/405789.12b9fdf2c6.js",
-	"https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/412512.2f14ea6c4b.js",
+	"https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/router-entry-cfedcc553e7a34babc43f86b1edb1f5ba0808ed963bd21f9f2a6b0d86b3d999b.js",
+	"https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/344106.b96a76ffe1.js",
+	"https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/602065.d230b5e5f1.js",
+	"https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/412512.08b39bc38d.js",
+	"https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/878089.858840153c.js",
 }
 
 // DefaultBuildID 是 document.documentElement[data-build] / script src 中
-// `c/<hash>/_` 提取的构建号 (40 位 hex)。2026-12-18 抓包值。
-const DefaultBuildID = "8867e76bce9f7edcfe86ee9183f5fa1a87a64b8c"
+// `c/<hash>/_` 提取的构建号 (40 位 hex)。2026-12-27 抓包值。
+const DefaultBuildID = "979774e88bb401faa2541c3af16e2001b574a13b"
 
 // AppVersion 前端 package 版本号 (遥测 version / user_agent_app_version)。
 const AppVersion = "26.1226.91201"
@@ -202,7 +203,7 @@ type deviceProfile struct {
 
 var deviceProfiles = []deviceProfile{
 	{
-		userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+		userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
 		platform:  "Win32",
 		language:  Language{"zh-CN", "zh-CN,en-US,zh,en"},
 		timezone:  "Asia/Shanghai",

@@ -158,7 +158,7 @@ func (c *Config) rngFloat(rng *mathRand) float64 {
 }
 
 // envFlags 返回 [19-22] 的环境探测值 (Number("X" in window))。
-// 当前 aurora 不是真浏览器,默认全部 0;后续如需模拟,可在 Config 里加字段。
+// 当前 GPT2api 不是真浏览器,默认全部 0;后续如需模拟,可在 Config 里加字段。
 func (c *Config) envFlags() [4]int {
 	return [4]int{0, 0, 0, 0}
 }
@@ -264,7 +264,8 @@ func (c *Config) GenerateRequirementsToken() string {
 	measured := float64(time.Since(t0).Microseconds()) / 1000.0
 	config[9] = float64(float32(measured + base))
 	encoded := EncodeConfig(config)
-	return PrefixRequirements + encoded + Suffix
+	// 对齐 2026-12-27 HAR 与 SDK d(): requirements token 为 gAAAAAC<base64>,不带 ~S 后缀
+	return PrefixRequirements + encoded
 }
 
 // SolveProofOfWork 按服务端挑战求解 proof token (gAAAAAB 前缀 + FNV-1a 哈希)。

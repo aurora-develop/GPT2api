@@ -559,7 +559,7 @@ func (s *turnstileSolver) initRuntime() {
 }
 
 func (s *turnstileSolver) buildWindow() map[string]any {
-	ua := "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+	ua := "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
 	lang := "en-US"
 	languagesJoin := "en-US,en"
 	width := 1920
@@ -808,17 +808,17 @@ func (s *turnstileSolver) buildWindow() map[string]any {
 		}),
 	}, []string{})
 	if browserHints.sendClientHints {
-		// UA-CH (Chrome 158 / Windows)。
-		// sec-ch-ua 抓包顺序: Chromium, Not.A/Brand, Google Chrome → brands 同序。
+		// UA-CH (Chrome 159 / Windows)。
+		// sec-ch-ua 抓包顺序: Google Chrome, Not/A)Brand (v8), Chromium → brands 同序。
 		brands := []any{
-			withOrderedKeys(map[string]any{"brand": "Chromium", "version": browserHints.versionMajor}, []string{}),
-			withOrderedKeys(map[string]any{"brand": "Not_A Brand", "version": "24"}, []string{}),
 			withOrderedKeys(map[string]any{"brand": "Google Chrome", "version": browserHints.versionMajor}, []string{}),
+			withOrderedKeys(map[string]any{"brand": "Not/A)Brand", "version": "8"}, []string{}),
+			withOrderedKeys(map[string]any{"brand": "Chromium", "version": browserHints.versionMajor}, []string{}),
 		}
 		fullVersionList := []any{
-			withOrderedKeys(map[string]any{"brand": "Chromium", "version": browserHints.versionFull}, []string{}),
-			withOrderedKeys(map[string]any{"brand": "Not_A Brand", "version": "24.0.0.0"}, []string{}),
 			withOrderedKeys(map[string]any{"brand": "Google Chrome", "version": browserHints.versionFull}, []string{}),
+			withOrderedKeys(map[string]any{"brand": "Not/A)Brand", "version": "8.0.0.0"}, []string{}),
+			withOrderedKeys(map[string]any{"brand": "Chromium", "version": browserHints.versionFull}, []string{}),
 		}
 		navigator["userAgentData"] = withOrderedKeys(map[string]any{
 			"brands":   brands,
@@ -1175,8 +1175,8 @@ func deriveBrowserHints(ua, platform, vendor string) browserHints {
 	fp := browserfp.Get()
 	hints := browserHints{
 		sendClientHints: true,
-		versionMajor:    "158",
-		versionFull:     "158.0.0.0",
+		versionMajor:    "159",
+		versionFull:     "159.0.0.0",
 		platformName:    "Windows",
 		platformVersion: "10.0.0",
 		architecture:    "x86_64",
